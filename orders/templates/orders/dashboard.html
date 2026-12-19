@@ -1,0 +1,195 @@
+{% extends "orders/base.html" %}
+{% block title %}Overview{% endblock %}
+
+{% block content %}
+<section class="portal-hero">
+  <h1 id="main-content" tabindex="-1" class="portal-hero-title">Welcome to Support Desk</h1>
+  <p class="portal-hero-sub">Look up orders, review product stock, and resolve refund requests from your PostgreSQL workspace.</p>
+
+  <form method="get" action="{% url 'orders:dashboard' %}" class="hero-search" role="search">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color: var(--ink-muted);" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <label for="hero-query" class="visually-hidden">Search orders, products, or refunds</label>
+    <input id="hero-query" name="q" type="search" value="{{ query }}" placeholder="Search orders, SKUs, emails, or refund tickets...">
+    <button type="submit" class="btn btn--primary btn--sm">Search</button>
+  </form>
+
+  <div class="hero-chips">
+    <a href="?q=ORD-DEMO0001" class="chip">ORD-DEMO0001</a>
+    <a href="?q=alice@example.com" class="chip">alice@example.com</a>
+    <a href="?q=WH-100" class="chip">WH-100</a>
+    <a href="?q=REF-DEMO0001" class="chip">REF-DEMO0001</a>
+    {% if query %}
+      <a href="{% url 'orders:dashboard' %}" class="chip chip--active">Clear filter ×</a>
+    {% endif %}
+  </div>
+</section>
+
+<div class="portal-body">
+  <div class="portal-main">
+    {% if search_results %}
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Search results for "{{ query }}"</h2>
+          <a href="{% url 'orders:dashboard' %}" class="card-link">Reset</a>
+        </div>
+        {% if search_results.orders or search_results.products or search_results.refunds %}
+          <ul class="row-list">
+            {% for o in search_results.orders %}
+              <li>
+                <a href="{% url 'orders:order_detail' o.order_number %}" class="row-item">
+                  <div class="row-main">
+                    <span class="row-title">{{ o.order_number }} <span class="badge badge--{{ o.status }}">{{ o.get_status_display }}</span></span>
+                    <span class="row-sub">Order · {{ o.customer_name }} ({{ o.customer_email }}) · {{ o.product.name }}</span>
+                  </div>
+                  <div class="row-end"><span class="amount">{{ o.total_amount }}</span></div>
+                </a>
+              </li>
+            {% endfor %}
+            {% for p in search_results.products %}
+              <li>
+                <a href="{% url 'orders:product_list' %}?q={{ p.sku }}" class="row-item">
+                  <div class="row-main">
+                    <span class="row-title">{{ p.name }} <span class="badge badge--neutral badge--no-dot">{{ p.sku }}</span></span>
+                    <span class="row-sub">Product · {{ p.stock_quantity }} in stock</span>
+                  </div>
+                  <div class="row-end"><span class="amount">{{ p.price }}</span></div>
+                </a>
+              </li>
+            {% endfor %}
+            {% for r in search_results.refunds %}
+              <li>
+                <a href="{% url 'orders:refund_inbox' %}?ticket={{ r.request_number }}" class="row-item">
+                  <div class="row-main">
+                    <span class="row-title">{{ r.request_number }} <span class="badge badge--{{ r.status }}">{{ r.get_status_display }}</span></span>
+                    <span class="row-sub">Refund · {{ r.order.order_number }} · {{ r.get_reason_display }}</span>
+                  </div>
+                  <div class="row-end"><span class="amount">{{ r.refund_amount }}</span></div>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="empty-state">No orders, products, or refunds match "{{ query }}".</div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <!-- Quick Access Tiles (img3-inspired) -->
+    <div class="quick-tiles">
+      <a href="{% url 'orders:product_list' %}" class="quick-tile">
+        <span class="tile-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        </span>
+        <span class="tile-label">Products</span>
+        <span class="tile-count">{{ product_count }} items · {{ total_stock }} units</span>
+      </a>
+      <a href="{% url 'orders:order_list' %}" class="quick-tile">
+        <span class="tile-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
+        </span>
+        <span class="tile-label">Orders</span>
+        <span class="tile-count">{{ order_count }} total orders</span>
+      </a>
+      <a href="{% url 'orders:refund_inbox' %}" class="quick-tile">
+        <span class="tile-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </span>
+        <span class="tile-label">Refund Requests</span>
+        <span class="tile-count">{{ open_refund_count }} open · {{ total_refund_count }} total</span>
+      </a>
+    </div>
+
+    <!-- Recent Orders -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Recent Orders</h2>
+        <a href="{% url 'orders:order_list' %}" class="card-link">View all →</a>
+      </div>
+      {% if recent_orders %}
+        <ul class="row-list">
+          {% for order in recent_orders %}
+            <li>
+              <a href="{% url 'orders:order_detail' order.order_number %}" class="row-item">
+                <div class="row-main">
+                  <span class="row-title">
+                    <span class="tabular">{{ order.order_number }}</span>
+                    <span style="font-weight: 400; color: var(--ink-muted);">· {{ order.product.name }}</span>
+                  </span>
+                  <span class="row-sub">{{ order.customer_name }} · {{ order.customer_email }} · Qty {{ order.quantity }}</span>
+                </div>
+                <div class="row-end">
+                  <span class="badge badge--{{ order.status }}">{{ order.get_status_display }}</span>
+                  <span class="amount">{{ order.total_amount }}</span>
+                </div>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state">No orders yet. Create your first order from the Orders page.</div>
+      {% endif %}
+    </div>
+
+    <!-- Refund Queue -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Refund Queue</h2>
+        <a href="{% url 'orders:refund_inbox' %}" class="card-link">Open inbox →</a>
+      </div>
+      {% if open_refunds %}
+        <ul class="row-list">
+          {% for refund in open_refunds %}
+            <li>
+              <a href="{% url 'orders:refund_inbox' %}?ticket={{ refund.request_number }}" class="row-item">
+                <div class="row-main">
+                  <span class="row-title">
+                    <span class="tabular">{{ refund.request_number }}</span>
+                    <span class="badge badge--neutral badge--no-dot">{{ refund.get_reason_display }}</span>
+                  </span>
+                  <span class="row-sub">{{ refund.order.order_number }} · {{ refund.order.customer_name }} · {{ refund.details|default:"No details provided" }}</span>
+                </div>
+                <div class="row-end">
+                  <span class="badge badge--{{ refund.status }}">{{ refund.get_status_display }}</span>
+                  <span class="amount">{{ refund.refund_amount }}</span>
+                </div>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state">No refund requests yet.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right Panel: Customer Agent Lookup Chat (img3 + img1 style) -->
+  <aside class="card chat-card" aria-label="Agent Lookup Chat">
+    <div class="card-header">
+      <h2 class="card-title">Agent Lookup</h2>
+      <span class="badge badge--approved">Live DB</span>
+    </div>
+
+    <div id="agent-chat-log" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+      <div class="bubble-wrap bubble-wrap--agent">
+        <div class="bubble bubble--mint">
+          Ask me to check any order, customer email, product stock, or refund request from PostgreSQL.
+          <div class="bubble-links">
+            <a href="{% url 'orders:refund_inbox' %}" class="attachment-pill">Refund Inbox</a>
+            <a href="{% url 'orders:order_list' %}" class="attachment-pill">Orders</a>
+          </div>
+        </div>
+        <span class="bubble-meta">SupportDesk · PostgreSQL</span>
+      </div>
+    </div>
+
+    <form id="agent-chat-form" class="chat-composer">
+      {% csrf_token %}
+      <label for="agent-chat-input" class="visually-hidden">Ask about an order, SKU, email, or refund</label>
+      <input id="agent-chat-input" type="text" autocomplete="off" placeholder="e.g. check ORD-DEMO0001">
+      <button type="submit" class="send-btn" aria-label="Send lookup message">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+      </button>
+    </form>
+  </aside>
+</div>
+{% endblock %}
