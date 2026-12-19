@@ -26,8 +26,10 @@ def get_connection():
 
 def test_connection():
     """Tests the PostgreSQL connection and prints diagnostic information."""
-    print(f"Attempting to connect to PostgreSQL at {DB_HOST}:{DB_PORT} as '{DB_USER}'...")
-    
+    print(
+        f"Attempting to connect to PostgreSQL at {DB_HOST}:{DB_PORT} as '{DB_USER}'..."
+    )
+
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
@@ -43,15 +45,28 @@ def test_connection():
         err_msg = str(e)
         print("\n[ERROR] Could not connect to PostgreSQL:")
         print(f"  {err_msg}\n")
-        
-        if "Connection refused" in err_msg or "10061" in err_msg or "10013" in err_msg or "Is the server running" in err_msg:
-            print("Troubleshooting: PostgreSQL service appears to be stopped or unreachable.")
-            print(" -> Start the Windows Service: Open PowerShell as Administrator and run:")
+
+        if (
+            "Connection refused" in err_msg
+            or "10061" in err_msg
+            or "10013" in err_msg
+            or "Is the server running" in err_msg
+        ):
+            print(
+                "Troubleshooting: PostgreSQL service appears to be stopped or unreachable."
+            )
+            print(
+                " -> Start the Windows Service: Open PowerShell as Administrator and run:"
+            )
             print("    net start postgresql-x64-17")
-            print(" -> Or press Win+R, type 'services.msc', find 'postgresql-x64-17', and click Start.")
+            print(
+                " -> Or press Win+R, type 'services.msc', find 'postgresql-x64-17', and click Start."
+            )
         elif "password authentication failed" in err_msg:
             print("Troubleshooting: Password authentication failed.")
-            print(" -> Update 'DB_PASSWORD' in your .env file with your PostgreSQL password.")
+            print(
+                " -> Update 'DB_PASSWORD' in your .env file with your PostgreSQL password."
+            )
         elif "does not exist" in err_msg:
             print(f"Troubleshooting: Database '{DB_NAME}' does not exist.")
             print(" -> Check 'DB_NAME' in your .env file or create the database.")
