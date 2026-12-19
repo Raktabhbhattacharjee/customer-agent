@@ -7,10 +7,12 @@
     <h1 id="main-content" tabindex="-1" class="page-title">Products</h1>
     <p class="page-subtitle">Catalog inventory powering orders and agent lookups</p>
   </div>
-  <button type="button" class="btn btn--primary" data-open-dialog="new-product-dialog">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-    <span>Add Product</span>
-  </button>
+  {% if request.user.is_staff %}
+    <button type="button" class="btn btn--primary" data-open-dialog="new-product-dialog">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span>Add Product</span>
+    </button>
+  {% endif %}
 </div>
 
 <div class="toolbar">
@@ -58,10 +60,15 @@
           {% for product in products %}
             <tr>
               <th scope="row">
-                <div>{{ product.name }}</div>
-                {% if product.description %}
-                  <div style="font-size: 0.76rem; font-weight: 400; color: var(--ink-muted);">{{ product.description }}</div>
-                {% endif %}
+                <div style="display: flex; align-items: center; gap: 0.65rem;">
+                  <span class="avatar avatar--sm avatar--{{ product.avatar_tone }}" aria-hidden="true">{{ product.sku|slice:":2" }}</span>
+                  <div>
+                    <div>{{ product.name }}</div>
+                    {% if product.description %}
+                      <div style="font-size: 0.76rem; font-weight: 400; color: var(--ink-muted);">{{ product.description }}</div>
+                    {% endif %}
+                  </div>
+                </div>
               </th>
               <td data-label="SKU" class="tabular">{{ product.sku }}</td>
               <td data-label="Price" class="num-col" style="font-weight: 600;">{{ product.price }}</td>

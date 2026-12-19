@@ -2,72 +2,70 @@
 {% block title %}Refunds Inbox{% endblock %}
 
 {% block content %}
-<div class="inbox-layout">
-  <!-- Left Pane: Ticket List (img1-inspired) -->
-  <section class="inbox-list-pane" aria-label="Refund tickets">
-    <div class="inbox-list-head">
-      <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
-        <h1 id="main-content" tabindex="-1" style="margin: 0; font-size: 1.05rem; font-weight: 700;">Refund Inbox</h1>
+<div class="inbox-shell">
+  <!-- Left: Avatar Ticket List (img1.jpg) -->
+  <section class="list-pane" aria-label="Refund tickets">
+    <div class="list-pane-head">
+      <div class="pane-title-row">
+        <h1 id="main-content" tabindex="-1" class="pane-title">Refunds</h1>
         <button type="button" class="btn btn--primary btn--sm" data-open-dialog="new-refund-dialog">+ New</button>
       </div>
 
       <form method="get" action="{% url 'orders:refund_inbox' %}" class="inline-search" style="min-inline-size: 0;" role="search">
         {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--ink-muted);" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <label for="inbox-search" class="visually-hidden">Search refund tickets</label>
-        <input id="inbox-search" name="q" type="search" value="{{ query }}" placeholder="Search tickets or emails...">
+        <label for="inbox-search" class="visually-hidden">Search tickets</label>
+        <input id="inbox-search" name="q" type="search" value="{{ query }}" placeholder="Search tickets...">
       </form>
 
       <div class="filter-pills">
         <a href="{% url 'orders:refund_inbox' %}" class="chip {% if not status_filter %}chip--active{% endif %}">All {{ total_refunds }}</a>
-        {% for value, label in status_choices %}
-          <a href="{% url 'orders:refund_inbox' %}?status={{ value }}{% if query %}&q={{ query }}{% endif %}" class="chip {% if status_filter == value %}chip--active{% endif %}">{{ label }}</a>
+        {% for item in status_items %}
+          {% if item.count > 0 or status_filter == item.key %}
+            <a href="{% url 'orders:refund_inbox' %}?status={{ item.key }}{% if query %}&q={{ query }}{% endif %}" class="chip {% if status_filter == item.key %}chip--active{% endif %}">{{ item.label }} {{ item.count }}</a>
+          {% endif %}
         {% endfor %}
       </div>
     </div>
 
     {% if tickets %}
-      <ul class="ticket-list">
+      <div class="conv-list">
         {% for ticket in tickets %}
-          <li>
-            <a href="{% url 'orders:refund_inbox' %}?ticket={{ ticket.request_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if query %}&q={{ query }}{% endif %}" class="ticket-item {% if active_ticket and ticket.request_number == active_ticket.request_number %}ticket-item--active{% endif %}">
-              <div class="ticket-top">
-                <span class="ticket-name">{{ ticket.order.customer_name }}</span>
-                <span class="ticket-time">{{ ticket.created_at|date:"M j" }}</span>
-              </div>
-              <div class="ticket-top">
-                <span class="tabular" style="font-size: 0.76rem; color: var(--ink-secondary);">{{ ticket.request_number }} · {{ ticket.order.order_number }}</span>
-                <span class="badge badge--{{ ticket.status }}">{{ ticket.get_status_display }}</span>
-              </div>
-              <span class="ticket-preview">{{ ticket.details|default:ticket.get_reason_display }}</span>
-            </a>
-          </li>
+          <a href="{% url 'orders:refund_inbox' %}?ticket={{ ticket.request_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if query %}&q={{ query }}{% endif %}" class="conv-row {% if active_ticket and ticket.request_number == active_ticket.request_number %}conv-row--active{% endif %}">
+            <span class="avatar avatar--{{ ticket.avatar_tone }}" aria-hidden="true">{{ ticket.customer_initials }}</span>
+            <span class="conv-meta">
+              <span class="conv-top">
+                <span class="conv-name">{{ ticket.order.customer_name }}</span>
+                <span class="count-pill-dark">{{ ticket.order_refund_total }}</span>
+              </span>
+              <span class="conv-sub tabular">{{ ticket.request_number }} · {{ ticket.get_status_display }}</span>
+            </span>
+          </a>
         {% endfor %}
-      </ul>
+      </div>
     {% else %}
-      <div class="empty-state">No refund tickets match this filter.</div>
+      <div class="empty-state">No refund tickets yet.</div>
     {% endif %}
   </section>
 
-  <!-- Center Pane: Active Ticket Conversation / Thread -->
-  <section class="inbox-thread-pane" aria-label="Ticket conversation">
+  <!-- Center: Thread + Stepper (img1.jpg + img2.jpg) -->
+  <section class="thread-pane" aria-label="Ticket conversation">
     {% if active_ticket %}
       <div class="thread-header">
         <div>
           <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
-            <strong class="tabular" style="font-size: 1.05rem;">{{ active_ticket.request_number }}</strong>
+            <strong class="tabular" style="font-size: 1.02rem;">{{ active_ticket.request_number }}</strong>
             <span class="badge badge--{{ active_ticket.status }}">{{ active_ticket.get_status_display }}</span>
           </div>
-          <div style="font-size: 0.8rem; color: var(--ink-muted);">Linked to <a href="{% url 'orders:order_detail' active_ticket.order.order_number %}" style="text-decoration: underline;">{{ active_ticket.order.order_number }}</a> · {{ active_ticket.get_reason_display }}</div>
+          <div style="font-size: 0.79rem; color: var(--ink-muted);">Linked to <a href="{% url 'orders:order_detail' active_ticket.order.order_number %}" style="text-decoration: underline;">{{ active_ticket.order.order_number }}</a> · {{ active_ticket.get_reason_display }}</div>
         </div>
-        <span class="amount" style="font-size: 1.05rem;">{{ active_ticket.refund_amount }}</span>
+        <span class="amount" style="font-size: 1.02rem;">{{ active_ticket.refund_amount }}</span>
       </div>
 
       <div class="thread-body">
-        <!-- Mini refund workflow stepper -->
-        <ol class="stepper" style="margin-block-end: 0.25rem; padding-block: 0.25rem;" aria-label="Refund progress">
+        <ol class="stepper" style="margin-block-end: 0; padding-block: 0.15rem;" aria-label="Refund progress">
           {% for step in steps %}
-            <li class="step step--{{ step.state }}" style="flex-basis: 96px;">
+            <li class="step step--{{ step.state }}" style="flex-basis: 88px;">
               <span class="step-dot" aria-hidden="true">
                 {% if step.state == "done" or step.state == "current" %}
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
@@ -82,91 +80,124 @@
 
         {% if is_rejected %}
           <div class="callout callout--danger">
-            <div><strong>Refund rejected</strong>No amount will be refunded for this request.</div>
+            <div><strong>Refund rejected</strong>No refund amount will be issued for this request.</div>
           </div>
         {% endif %}
 
-        <!-- Incoming customer message bubble (mint, img1 style) -->
-        <div class="bubble-wrap bubble-wrap--agent">
-          <div class="bubble bubble--mint">
-            <div style="font-weight: 600; margin-block-end: 0.25rem;">{{ active_ticket.order.customer_name }} · {{ active_ticket.get_reason_display }}</div>
-            <div>{{ active_ticket.details|default:"Customer opened a refund request with no additional details." }}</div>
-            <div class="bubble-links">
-              <a href="{% url 'orders:order_detail' active_ticket.order.order_number %}" class="attachment-pill">{{ active_ticket.order.order_number }} · {{ active_ticket.order.product.name }}</a>
-              <span class="attachment-pill tabular">Refund {{ active_ticket.refund_amount }}</span>
+        <div class="msg-row msg-row--in">
+          <span class="avatar avatar--sm avatar--{{ active_ticket.avatar_tone }}" aria-hidden="true">{{ active_ticket.customer_initials }}</span>
+          <div class="msg-col">
+            <div class="bubble bubble--mint">
+              <div class="bubble-head">
+                <span class="bubble-sender">{{ active_ticket.order.customer_name }}</span>
+                <span class="bubble-time">{{ active_ticket.created_at|date:"g:i A" }}</span>
+              </div>
+              <div>{{ active_ticket.details|default:"Customer opened a refund request with no additional details." }}</div>
+              <div class="bubble-links">
+                <a href="{% url 'orders:order_detail' active_ticket.order.order_number %}" class="attachment-pill">{{ active_ticket.order.order_number }} · {{ active_ticket.order.product.name }}</a>
+                <span class="attachment-pill tabular">Refund {{ active_ticket.refund_amount }}</span>
+              </div>
             </div>
+            <span class="bubble-caption">Message Received · {{ active_ticket.created_at|date:"M j, Y g:i A" }}</span>
           </div>
-          <span class="bubble-meta">Requested {{ active_ticket.created_at|date:"M j, Y · g:i A" }}</span>
         </div>
 
-        <!-- Outgoing agent notes bubble (gray, img1 style) -->
-        <div class="bubble-wrap bubble-wrap--user">
-          <div class="bubble bubble--gray">
-            <div style="font-weight: 600; margin-block-end: 0.25rem;">Customer Agent Notes</div>
-            <div>{{ active_ticket.agent_notes|default:"No agent notes saved yet. Use the composer below to record your review." }}</div>
+        <div class="msg-row msg-row--out">
+          <div class="msg-col">
+            <div class="bubble bubble--gray">
+              <div class="bubble-head">
+                <span class="bubble-sender">Support Agent</span>
+                <span class="bubble-time">
+                  {{ active_ticket.updated_at|date:"g:i A" }}
+                  <svg class="tick-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>
+                </span>
+              </div>
+              <div>{{ active_ticket.agent_notes|default:"Our support team is reviewing your request." }}</div>
+            </div>
+            <span class="bubble-caption">Message Sent · {{ active_ticket.updated_at|date:"M j, Y g:i A" }}</span>
           </div>
-          <span class="bubble-meta">Updated {{ active_ticket.updated_at|date:"M j, Y · g:i A" }}</span>
         </div>
       </div>
 
-      <!-- Composer / Update Form -->
-      <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}" class="thread-composer">
-        {% csrf_token %}
-        <div class="field">
-          <label for="ticket-agent-notes">Agent note</label>
-          <textarea id="ticket-agent-notes" name="agent_notes" placeholder="Write review notes or resolution details...">{{ active_ticket.agent_notes }}</textarea>
-        </div>
-        <div class="composer-row">
-          <label for="ticket-status-select" class="visually-hidden">Ticket status</label>
-          <select id="ticket-status-select" name="status" class="select-compact">
-            {% for value, label in status_choices %}
-              <option value="{{ value }}" {% if active_ticket.status == value %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-          <button type="submit" class="btn btn--primary" style="margin-inline-start: auto;">Save Update</button>
-        </div>
-      </form>
+      {% if request.user.is_staff %}
+        <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}" class="thread-composer">
+          {% csrf_token %}
+          <div class="composer-bar">
+            <label for="ticket-note-input" class="visually-hidden">Agent note</label>
+            <input id="ticket-note-input" name="agent_notes" type="text" autocomplete="off" placeholder="Write an agent note...">
+            <label for="ticket-status-select" class="visually-hidden">Status</label>
+            <select id="ticket-status-select" name="status" class="select-compact" style="border-color: var(--border); background: var(--bg-subtle);">
+              {% for value, label in status_choices %}
+                <option value="{{ value }}" {% if active_ticket.status == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="send-btn" aria-label="Save note and status">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            </button>
+          </div>
+        </form>
+      {% endif %}
     {% else %}
-      <div class="empty-state" style="margin: auto;">Select a refund request or create a new one to review.</div>
+      <div class="empty-state" style="margin: auto;">Select a refund ticket or click <strong>+ New</strong> to request a refund.</div>
     {% endif %}
   </section>
 
-  <!-- Right Pane: Context Rail (img1-inspired info tiles & actions) -->
-  <aside class="inbox-context-pane" aria-label="Ticket details">
+  <!-- Right: Rich img1.jpg Context Panel -->
+  <aside class="context-pane" aria-label="Ticket details">
     {% if active_ticket %}
-      <div class="context-head">
-        <span class="record-emblem" style="inline-size: 40px; block-size: 40px; font-size: 0.85rem;" aria-hidden="true">{{ active_ticket.order.customer_name|slice:":1" }}</span>
+      <div class="context-profile">
+        <span class="avatar avatar--lg avatar--{{ active_ticket.avatar_tone }}" aria-hidden="true">{{ active_ticket.customer_initials }}</span>
         <div style="min-inline-size: 0;">
-          <div style="font-size: 0.92rem; font-weight: 700;">{{ active_ticket.order.customer_name }}</div>
-          <div style="font-size: 0.76rem; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis;">{{ active_ticket.order.customer_email }}</div>
+          <div class="context-name">{{ active_ticket.order.customer_name }}</div>
+          <div class="context-sub">{{ active_ticket.order.customer_email }}</div>
         </div>
       </div>
 
-      <div class="context-actions">
-        <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}">
-          {% csrf_token %}
-          <input type="hidden" name="status" value="approved">
-          <button type="submit" class="btn btn--success btn--sm" style="inline-size: 100%;">Approve</button>
-        </form>
-        <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}">
-          {% csrf_token %}
-          <input type="hidden" name="status" value="rejected">
-          <button type="submit" class="btn btn--danger btn--sm" style="inline-size: 100%;">Reject</button>
-        </form>
-      </div>
-      <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}">
-        {% csrf_token %}
-        <input type="hidden" name="status" value="processed">
-        <button type="submit" class="btn btn--primary btn--sm" style="inline-size: 100%;">Mark Processed (Refund Order)</button>
-      </form>
+      {% if request.user.is_staff %}
+        <div class="context-action-bar">
+          <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}">
+            {% csrf_token %}
+            <input type="hidden" name="status" value="approved">
+            <button type="submit" class="icon-btn icon-btn--mint" aria-label="Approve refund">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            </button>
+          </form>
+          <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}">
+            {% csrf_token %}
+            <input type="hidden" name="status" value="rejected">
+            <button type="submit" class="icon-btn icon-btn--rose" aria-label="Reject refund">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </form>
+          <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}" style="flex: 1;">
+            {% csrf_token %}
+            <input type="hidden" name="status" value="processed">
+            <button type="submit" class="btn btn--primary btn--sm" style="inline-size: 100%;">Mark Processed</button>
+          </form>
+        </div>
+      {% endif %}
 
-      <div class="info-tiles">
-        <div class="info-tile"><span class="info-tile-label">Status</span><span class="info-tile-val">{{ active_ticket.get_status_display }}</span></div>
-        <div class="info-tile"><span class="info-tile-label">Refund</span><span class="info-tile-val">{{ active_ticket.refund_amount }}</span></div>
-        <div class="info-tile"><span class="info-tile-label">Order total</span><span class="info-tile-val">{{ active_ticket.order.total_amount }}</span></div>
-        <div class="info-tile"><span class="info-tile-label">Reason</span><span class="info-tile-val">{{ active_ticket.get_reason_display }}</span></div>
-        <div class="info-tile"><span class="info-tile-label">Product</span><span class="info-tile-val">{{ active_ticket.order.product.sku }}</span></div>
-        <div class="info-tile"><span class="info-tile-label">Stock</span><span class="info-tile-val">{{ active_ticket.order.product.stock_quantity }}</span></div>
+      <div class="tinted-list">
+        <div class="tinted-row"><span class="tinted-left"><span class="tinted-icon tinted-icon--mint" aria-hidden="true">●</span>Status</span><span class="tinted-val">{{ active_ticket.get_status_display }}</span></div>
+        <div class="tinted-row"><span class="tinted-left"><span class="tinted-icon tinted-icon--blue" aria-hidden="true">$</span>Refund</span><span class="tinted-val">{{ active_ticket.refund_amount }}</span></div>
+        <div class="tinted-row"><span class="tinted-left"><span class="tinted-icon tinted-icon--rose" aria-hidden="true">Σ</span>Order Total</span><span class="tinted-val">{{ active_ticket.order.total_amount }}</span></div>
+        <div class="tinted-row"><span class="tinted-left"><span class="tinted-icon tinted-icon--amber" aria-hidden="true">!</span>Reason</span><span class="tinted-val">{{ active_ticket.get_reason_display }}</span></div>
+        <div class="tinted-row"><span class="tinted-left"><span class="tinted-icon tinted-icon--violet" aria-hidden="true">#</span>SKU</span><span class="tinted-val">{{ active_ticket.order.product.sku }}</span></div>
+      </div>
+
+      <div>
+        <p class="pane-section-label" style="padding: 0 0 0.5rem;">Notifications</p>
+        <div class="mini-feed">
+          {% for note in notifications %}
+            <div class="mini-feed-item">
+              <span class="tinted-icon tinted-icon--{{ note.tone }}" aria-hidden="true">•</span>
+              <div>
+                <div class="mini-feed-title">{{ note.title }}</div>
+                <div class="mini-feed-sub">{{ note.sub|date:"M j, g:i A" }}</div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
       </div>
 
       <a href="{% url 'orders:order_detail' active_ticket.order.order_number %}" class="btn btn--sm" style="inline-size: 100%;">Open Full Order →</a>
@@ -191,7 +222,7 @@
         <label for="inbox-refund-order">Order</label>
         <select id="inbox-refund-order" name="order" required autofocus>
           {% for o in orders %}
-            <option value="{{ o.pk }}">{{ o.order_number }} — {{ o.customer_name }} ({{ o.total_amount }})</option>
+            <option value="{{ o.pk }}">{{ o.order_number }} — {{ o.product.name }} ({{ o.total_amount }})</option>
           {% endfor %}
         </select>
       </div>
@@ -210,12 +241,12 @@
         </div>
       </div>
       <div class="field">
-        <label for="inbox-refund-details">Customer details</label>
-        <textarea id="inbox-refund-details" name="details" placeholder="Explain the refund reason..."></textarea>
+        <label for="inbox-refund-details">Details</label>
+        <textarea id="inbox-refund-details" name="details" placeholder="Explain what happened..."></textarea>
       </div>
     </div>
     <div class="modal-footer">
-      <button type="submit" class="btn btn--primary">Create Refund Request</button>
+      <button type="submit" class="btn btn--primary">Submit Refund Request</button>
     </div>
   </form>
 </dialog>

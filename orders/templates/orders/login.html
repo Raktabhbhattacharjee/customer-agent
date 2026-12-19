@@ -1,0 +1,151 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in | SupportDesk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'orders/styles.css' %}">
+</head>
+<body>
+  <div class="auth-split">
+    <!-- Left Column: Crisp White Editorial Sign-In Panel -->
+    <main class="auth-left">
+      <div class="auth-brand-bar">
+        <div class="brand-row" style="padding-inline: 0;">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </span>
+          <span class="brand-name">SupportDesk</span>
+        </div>
+        <span class="badge badge--delivered">Customer Agent</span>
+      </div>
+
+      <div class="auth-form-wrap">
+        <div>
+          <h1 class="auth-heading">Sign in</h1>
+          <p class="auth-lead">Check what happened to your order, follow arrival timelines, or ask the agent to cancel.</p>
+        </div>
+
+        <nav class="auth-switch" aria-label="Account mode">
+          <a href="{% url 'orders:login' %}" class="auth-switch-link auth-switch-link--active" aria-current="page">Sign in</a>
+          <a href="{% url 'orders:signup' %}" class="auth-switch-link">Create account</a>
+        </nav>
+
+        {% if signed_out %}
+          <div class="auth-alert auth-alert--mint" role="status">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            <span>You have been signed out.</span>
+          </div>
+        {% endif %}
+
+        {% if error %}
+          <div class="auth-alert" role="alert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span>{{ error }}</span>
+          </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'orders:login' %}" class="form-grid">
+          {% csrf_token %}
+          {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+          <div class="field">
+            <label for="login-identifier">Email or username</label>
+            <input id="login-identifier" class="auth-input" name="identifier" type="text" value="{{ identifier }}" required autofocus autocomplete="username" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" class="auth-input" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password">
+          </div>
+          <button type="submit" class="auth-submit" style="margin-block-start: 0.35rem;">Continue to SupportDesk</button>
+        </form>
+      </div>
+
+      <footer class="auth-footer">
+        <span>New here? <a href="{% url 'orders:signup' %}">Create an account</a></span>
+        <span>Admin: <code style="color: var(--ink);">admin</code> / <code style="color: var(--ink);">admin123</code></span>
+      </footer>
+    </main>
+
+    <!-- Right Column: img3 Blush-Peach Canvas with Floating img2 Stepper + img1 Chat Preview -->
+    <aside class="auth-right" aria-label="Product preview">
+      <div class="auth-preview-stack">
+        <!-- Floating Order Timeline Card (img2.jpg aesthetic) -->
+        <div class="preview-card">
+          <div class="preview-order-top">
+            <div>
+              <div style="font-size: 0.72rem; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Order Timeline</div>
+              <div class="preview-order-id">ORD-D7D82DCD</div>
+            </div>
+            <span class="badge badge--confirmed">Confirmed</span>
+          </div>
+          <ol class="stepper" style="margin: 0; padding: 0.2rem 0 0;" aria-hidden="true">
+            <li class="step step--done" style="flex-basis: 0;">
+              <span class="step-dot">✓</span>
+              <span class="step-label">Placed</span>
+              <span class="step-state">Dec 19</span>
+            </li>
+            <li class="step step--current" style="flex-basis: 0;">
+              <span class="step-dot">✓</span>
+              <span class="step-label">Confirmed</span>
+              <span class="step-state">Preparing</span>
+            </li>
+            <li class="step" style="flex-basis: 0;">
+              <span class="step-dot">3</span>
+              <span class="step-label">Shipped</span>
+              <span class="step-state">Est. Dec 21</span>
+            </li>
+            <li class="step" style="flex-basis: 0;">
+              <span class="step-dot">4</span>
+              <span class="step-label">Delivered</span>
+              <span class="step-state">Est. Dec 23</span>
+            </li>
+          </ol>
+        </div>
+
+        <!-- Floating Chat Preview Card (img1.jpg mint/gray bubbles) -->
+        <div class="preview-card">
+          <div class="preview-chat-body">
+            <div class="preview-bubble preview-bubble--out">
+              <div class="bubble-head">
+                <span class="bubble-sender">You</span>
+                <span class="bubble-time">2:04 PM <svg class="tick-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>
+              </div>
+              What happened to my order and when will it arrive?
+            </div>
+            <div class="preview-bubble preview-bubble--in">
+              <div class="bubble-head">
+                <span class="bubble-sender">SupportDesk Agent</span>
+                <span class="bubble-time">2:04 PM</span>
+              </div>
+              Your order is confirmed and being prepared for shipment. Estimated arrival is <strong>Dec 23, 2026</strong>.
+              <div class="bubble-links">
+                <span class="attachment-pill">View timeline</span>
+                <span class="attachment-pill attachment-pill--danger">Cancel order</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-caption-row">
+          <div class="preview-stat">
+            <div class="preview-stat-label">Live DB</div>
+            <div class="preview-stat-val">PostgreSQL 17</div>
+          </div>
+          <div class="preview-stat">
+            <div class="preview-stat-label">Instant Action</div>
+            <div class="preview-stat-val">Cancel in chat</div>
+          </div>
+          <div class="preview-stat">
+            <div class="preview-stat-label">Your Data</div>
+            <div class="preview-stat-val">Scoped to login</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>

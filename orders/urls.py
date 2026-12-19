@@ -5,10 +5,16 @@ from . import views
 app_name = "orders"
 
 urlpatterns = [
+    path("login/", views.login_view, name="login"),
+    path("signup/", views.signup_view, name="signup"),
+    path("logout/", views.logout_view, name="logout"),
     path("", views.dashboard, name="dashboard"),
+    path("chat/", views.agent_chat, name="agent_chat"),
+    path("account/", views.account_view, name="account"),
     path("orders/", views.order_list, name="order_list"),
     path("orders/create/", views.order_create, name="order_create"),
     path("orders/<str:order_number>/", views.order_detail, name="order_detail"),
+    path("orders/<str:order_number>/cancel/", views.order_cancel, name="order_cancel"),
     path("orders/<str:order_number>/status/", views.order_update_status, name="order_update_status"),
     path("products/", views.product_list, name="product_list"),
     path("products/create/", views.product_create, name="product_create"),

@@ -4,8 +4,8 @@
 {% block content %}
 <div class="page-header">
   <div>
-    <h1 id="main-content" tabindex="-1" class="page-title">Orders</h1>
-    <p class="page-subtitle">{{ total_orders }} order(s) stored in PostgreSQL</p>
+    <h1 id="main-content" tabindex="-1" class="page-title">{% if request.user.is_staff %}Orders{% else %}My Orders{% endif %}</h1>
+    <p class="page-subtitle">{{ total_orders }} order(s) linked to {% if request.user.is_staff %}all accounts{% else %}{{ request.user.email|default:request.user.username }}{% endif %}</p>
   </div>
   <button type="button" class="btn btn--primary" data-open-dialog="new-order-dialog">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -24,7 +24,7 @@
     {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--ink-muted);" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <label for="orders-search" class="visually-hidden">Filter orders</label>
-    <input id="orders-search" name="q" type="search" value="{{ query }}" placeholder="Order #, customer, SKU...">
+    <input id="orders-search" name="q" type="search" value="{{ query }}" placeholder="Order #, product, SKU...">
   </form>
 </div>
 
@@ -32,17 +32,15 @@
   {% if orders %}
     <div tabindex="0" role="region" aria-labelledby="orders-table-caption" class="table-wrapper">
       <table class="data-table">
-        <caption id="orders-table-caption" class="visually-hidden">Customer orders</caption>
+        <caption id="orders-table-caption" class="visually-hidden">Orders list</caption>
         <thead>
           <tr>
             <th scope="col">Order</th>
             <th scope="col">Customer</th>
             <th scope="col">Product</th>
-            <th scope="col" class="num-col">Qty</th>
             <th scope="col" class="num-col">Total</th>
             <th scope="col">Status</th>
-            <th scope="col">Refunds</th>
-            <th scope="col">Created</th>
+            <th scope="col">Arrival / Timeline</th>
           </tr>
         </thead>
         <tbody>
@@ -52,33 +50,30 @@
                 <a href="{% url 'orders:order_detail' order.order_number %}" class="tabular" style="text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px;">{{ order.order_number }}</a>
               </th>
               <td data-label="Customer">
-                <div style="font-weight: 500;">{{ order.customer_name }}</div>
-                <div style="font-size: 0.76rem; color: var(--ink-muted);">{{ order.customer_email }}</div>
+                <div style="display: flex; align-items: center; gap: 0.6rem;">
+                  <span class="avatar avatar--sm avatar--{{ order.avatar_tone }}" aria-hidden="true">{{ order.customer_initials }}</span>
+                  <div>
+                    <div style="font-weight: 500;">{{ order.customer_name }}</div>
+                    <div style="font-size: 0.76rem; color: var(--ink-muted);">{{ order.customer_email }}</div>
+                  </div>
+                </div>
               </td>
               <td data-label="Product">
                 <div style="font-weight: 500;">{{ order.product.name }}</div>
-                <div style="font-size: 0.76rem; color: var(--ink-muted);">{{ order.product.sku }}</div>
+                <div style="font-size: 0.76rem; color: var(--ink-muted);">Qty {{ order.quantity }} · {{ order.product.sku }}</div>
               </td>
-              <td data-label="Qty" class="num-col">{{ order.quantity }}</td>
               <td data-label="Total" class="num-col" style="font-weight: 600;">{{ order.total_amount }}</td>
               <td data-label="Status">
                 <span class="badge badge--{{ order.status }}">{{ order.get_status_display }}</span>
               </td>
-              <td data-label="Refunds">
-                {% if order.refund_count > 0 %}
-                  <a href="{% url 'orders:refund_inbox' %}?q={{ order.order_number }}" class="badge badge--pending badge--no-dot">{{ order.refund_count }}</a>
-                {% else %}
-                  <span style="color: var(--ink-muted);">—</span>
-                {% endif %}
-              </td>
-              <td data-label="Created" style="color: var(--ink-muted); white-space: nowrap;">{{ order.created_at|date:"M j, Y" }}</td>
+              <td data-label="Arrival" style="color: var(--ink-secondary); white-space: nowrap;">{{ order.eta_label }}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   {% else %}
-    <div class="card empty-state">No orders found matching your filter.</div>
+    <div class="card empty-state">No orders found. Click <strong>New Order</strong> to place one!</div>
   {% endif %}
 </div>
 {% endblock %}
@@ -86,7 +81,7 @@
 {% block dialogs %}
 <dialog id="new-order-dialog" class="modal" closedby="any" aria-labelledby="new-order-title">
   <div class="modal-header">
-    <h1 id="new-order-title" class="modal-title">Create Order</h1>
+    <h1 id="new-order-title" class="modal-title">Place Order</h1>
     <form method="dialog"><button type="submit" class="btn btn--sm">Close</button></form>
   </div>
   <form method="post" action="{% url 'orders:order_create' %}">
@@ -101,33 +96,42 @@
           {% endfor %}
         </select>
       </div>
-      <div class="form-row-2">
-        <div class="field">
-          <label for="order-customer-name">Customer name</label>
-          <input id="order-customer-name" name="customer_name" type="text" required placeholder="e.g. Maya Rao">
+      {% if request.user.is_staff %}
+        <div class="form-row-2">
+          <div class="field">
+            <label for="order-customer-name">Customer name</label>
+            <input id="order-customer-name" name="customer_name" type="text" required value="{{ prefill_name }}">
+          </div>
+          <div class="field">
+            <label for="order-customer-email">Customer email</label>
+            <input id="order-customer-email" name="customer_email" type="text" required value="{{ prefill_email }}">
+          </div>
         </div>
-        <div class="field">
-          <label for="order-customer-email">Customer email</label>
-          <input id="order-customer-email" name="customer_email" type="email" required placeholder="maya@example.com">
-        </div>
-      </div>
+      {% endif %}
       <div class="form-row-2">
         <div class="field">
           <label for="order-qty">Quantity</label>
           <input id="order-qty" name="quantity" type="number" min="1" value="1" required>
         </div>
-        <div class="field">
-          <label for="order-status">Initial status</label>
-          <select id="order-status" name="status">
-            {% for value, label in status_choices %}
-              <option value="{{ value }}">{{ label }}</option>
-            {% endfor %}
-          </select>
-        </div>
+        {% if request.user.is_staff %}
+          <div class="field">
+            <label for="order-status">Initial status</label>
+            <select id="order-status" name="status">
+              {% for value, label in status_choices %}
+                <option value="{{ value }}" {% if value == 'confirmed' %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% else %}
+          <div class="field">
+            <label>Account</label>
+            <input type="text" value="{{ prefill_email }}" disabled>
+          </div>
+        {% endif %}
       </div>
     </div>
     <div class="modal-footer">
-      <button type="submit" class="btn btn--primary">Create Order</button>
+      <button type="submit" class="btn btn--primary">Place Order</button>
     </div>
   </form>
 </dialog>

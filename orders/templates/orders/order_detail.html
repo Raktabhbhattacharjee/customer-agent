@@ -10,24 +10,29 @@
 
 <div class="detail-layout">
   <div class="detail-main">
-    <!-- Record Header (img2 Clearbill style) -->
     <div class="record-header">
       <div class="record-identity">
-        <span class="record-emblem" aria-hidden="true">{{ order.product.sku|slice:":2" }}</span>
+        <span class="avatar avatar--lg avatar--{{ order.avatar_tone }}" aria-hidden="true">{{ order.customer_initials }}</span>
         <div>
           <div class="record-title-row">
             <h1 id="main-content" tabindex="-1" class="record-title">{{ order.order_number }}</h1>
             <span class="badge badge--{{ order.status }}">{{ order.get_status_display }}</span>
           </div>
-          <p class="record-sub">{{ order.customer_name }} · <span class="tabular">{{ order.total_amount }}</span> · {{ order.quantity }} × {{ order.product.name }}</p>
+          <p class="record-sub">{{ order.eta_label }} · <span class="tabular">{{ order.total_amount }}</span> · {{ order.quantity }} × {{ order.product.name }}</p>
         </div>
       </div>
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-        <button type="button" class="btn btn--primary" data-open-dialog="order-refund-dialog">Create Refund Request</button>
+        <a href="{% url 'orders:agent_chat' %}?order={{ order.order_number }}" class="btn">Ask Agent</a>
+        {% if order.can_cancel %}
+          <form method="post" action="{% url 'orders:order_cancel' order.order_number %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn--danger-outline">Cancel Order</button>
+          </form>
+        {% endif %}
+        <button type="button" class="btn btn--primary" data-open-dialog="order-refund-dialog">Request Refund</button>
       </div>
     </div>
 
-    <!-- Horizontal Status Stepper -->
     <ol class="stepper" aria-label="Order progress">
       {% for step in steps %}
         <li class="step step--{{ step.state }}">
@@ -46,7 +51,6 @@
       {% endfor %}
     </ol>
 
-    <!-- Accessible Underline Tabs -->
     <div data-tabs>
       <div role="tablist" aria-label="Order sections" class="tablist">
         <button type="button" role="tab" id="tab-overview" aria-selected="true" class="tab-btn">Overview</button>
@@ -54,45 +58,47 @@
         <button type="button" role="tab" id="tab-refunds" aria-selected="false" tabindex="-1" class="tab-btn">Refunds ({{ refunds|length }})</button>
       </div>
 
-      <!-- Overview Panel -->
       <div role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <div class="panel-body">
           {% if is_cancelled %}
             <div class="callout callout--danger">
-              <div><strong>Order cancelled</strong>This order was cancelled and will not proceed through fulfillment.</div>
+              <div><strong>Order cancelled</strong>{{ status_explanation }}</div>
             </div>
           {% elif order.status == "delivered" %}
             <div class="callout">
-              <div><strong>Delivered to {{ order.customer_name }}</strong>Eligible for refund review up to {{ order.total_amount }}.</div>
+              <div><strong>Delivered</strong>{{ status_explanation }}</div>
             </div>
           {% elif order.status == "refunded" %}
             <div class="callout callout--info">
-              <div><strong>Order refunded</strong>Refund processing has completed for {{ order.order_number }}.</div>
+              <div><strong>Order refunded</strong>{{ status_explanation }}</div>
             </div>
           {% else %}
             <div class="callout callout--warning">
-              <div><strong>Order is {{ order.get_status_display|lower }}</strong>Use the status control below to advance this order.</div>
+              <div><strong>{{ order.eta_label }}</strong>{{ status_explanation }}</div>
             </div>
           {% endif %}
 
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">Order summary</h2>
-              <form method="post" action="{% url 'orders:order_update_status' order.order_number %}" style="display: flex; align-items: center; gap: 0.45rem;">
-                {% csrf_token %}
-                <label for="order-status-select" class="visually-hidden">Order status</label>
-                <select id="order-status-select" name="status" class="select-compact">
-                  {% for value, label in order_status_choices %}
-                    <option value="{{ value }}" {% if order.status == value %}selected{% endif %}>{{ label }}</option>
-                  {% endfor %}
-                </select>
-                <button type="submit" class="btn btn--sm">Update</button>
-              </form>
+              {% if request.user.is_staff %}
+                <form method="post" action="{% url 'orders:order_update_status' order.order_number %}" style="display: flex; align-items: center; gap: 0.45rem;">
+                  {% csrf_token %}
+                  <label for="order-status-select" class="visually-hidden">Order status</label>
+                  <select id="order-status-select" name="status" class="select-compact">
+                    {% for value, label in order_status_choices %}
+                      <option value="{{ value }}" {% if order.status == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn btn--sm">Update</button>
+                </form>
+              {% endif %}
             </div>
             <div class="spec-row"><span class="spec-key">Customer</span><span class="spec-val">{{ order.customer_name }}</span></div>
             <div class="spec-row"><span class="spec-key">Email</span><span class="spec-val">{{ order.customer_email }}</span></div>
             <div class="spec-row"><span class="spec-key">Product</span><span class="spec-val">{{ order.product.name }} ({{ order.product.sku }})</span></div>
-            <div class="spec-row"><span class="spec-key">Created</span><span class="spec-val">{{ order.created_at|date:"M j, Y · g:i A" }}</span></div>
+            <div class="spec-row"><span class="spec-key">Arrival / ETA</span><span class="spec-val">{{ order.eta_label }}</span></div>
+            <div class="spec-row"><span class="spec-key">Placed</span><span class="spec-val">{{ order.created_at|date:"M j, Y · g:i A" }}</span></div>
             <div class="spec-row"><span class="spec-key">Last updated</span><span class="spec-val">{{ order.updated_at|date:"M j, Y · g:i A" }}</span></div>
           </div>
 
@@ -113,23 +119,21 @@
         </div>
       </div>
 
-      <!-- Product Panel -->
       <div role="tabpanel" aria-labelledby="tab-product" hidden="until-found">
         <div class="panel-body">
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">{{ order.product.name }}</h2>
-              <a href="{% url 'orders:product_list' %}?q={{ order.product.sku }}" class="card-link">View in catalog →</a>
+              <a href="{% url 'orders:product_list' %}?q={{ order.product.sku }}" class="card-link">View catalog →</a>
             </div>
             <div class="spec-row"><span class="spec-key">SKU</span><span class="spec-val tabular">{{ order.product.sku }}</span></div>
-            <div class="spec-row"><span class="spec-key">Current catalog price</span><span class="spec-val tabular">{{ order.product.price }}</span></div>
+            <div class="spec-row"><span class="spec-key">Current price</span><span class="spec-val tabular">{{ order.product.price }}</span></div>
             <div class="spec-row"><span class="spec-key">Stock remaining</span><span class="spec-val tabular">{{ order.product.stock_quantity }} units</span></div>
             <div class="spec-row"><span class="spec-key">Description</span><span class="spec-val">{{ order.product.description|default:"No description." }}</span></div>
           </div>
         </div>
       </div>
 
-      <!-- Refunds Panel -->
       <div role="tabpanel" aria-labelledby="tab-refunds" hidden="until-found">
         <div class="panel-body">
           {% if refunds %}
@@ -162,9 +166,8 @@
     </div>
   </div>
 
-  <!-- Right Rail: Activity Timeline (img2 style) -->
-  <aside class="activity-rail" aria-label="Order activity">
-    <h2 class="rail-title">Activity</h2>
+  <aside class="activity-rail" aria-label="Order timeline activity">
+    <h2 class="rail-title">Timeline</h2>
     <ol class="activity-list">
       {% for item in activity %}
         <li class="activity-item">
@@ -187,7 +190,7 @@
 {% block dialogs %}
 <dialog id="order-refund-dialog" class="modal" closedby="any" aria-labelledby="order-refund-title">
   <div class="modal-header">
-    <h1 id="order-refund-title" class="modal-title">New Refund Request</h1>
+    <h1 id="order-refund-title" class="modal-title">Request Refund</h1>
     <form method="dialog"><button type="submit" class="btn btn--sm">Close</button></form>
   </div>
   <form method="post" action="{% url 'orders:refund_create' %}">
@@ -210,8 +213,8 @@
         </div>
       </div>
       <div class="field">
-        <label for="refund-details">Customer details</label>
-        <textarea id="refund-details" name="details" placeholder="Describe the issue reported by the customer..."></textarea>
+        <label for="refund-details">Details</label>
+        <textarea id="refund-details" name="details" placeholder="Tell us what went wrong..."></textarea>
       </div>
     </div>
     <div class="modal-footer">

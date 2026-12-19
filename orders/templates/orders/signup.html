@@ -1,0 +1,118 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account | SupportDesk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'orders/styles.css' %}">
+</head>
+<body>
+  <div class="auth-split">
+    <!-- Left Column: Clean White Sign-Up Form -->
+    <main class="auth-left">
+      <div class="auth-brand-bar">
+        <div class="brand-row" style="padding-inline: 0;">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </span>
+          <span class="brand-name">SupportDesk</span>
+        </div>
+        <span class="badge badge--delivered">Customer Agent</span>
+      </div>
+
+      <div class="auth-form-wrap">
+        <div>
+          <h1 class="auth-heading">Create account</h1>
+          <p class="auth-lead">Use the same email as your order to automatically link your timeline and refunds.</p>
+        </div>
+
+        <nav class="auth-switch" aria-label="Account mode">
+          <a href="{% url 'orders:login' %}" class="auth-switch-link">Sign in</a>
+          <a href="{% url 'orders:signup' %}" class="auth-switch-link auth-switch-link--active" aria-current="page">Create account</a>
+        </nav>
+
+        {% if error %}
+          <div class="auth-alert" role="alert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span>{{ error }}</span>
+          </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'orders:signup' %}" class="form-grid">
+          {% csrf_token %}
+          <div class="field">
+            <label for="signup-name">Full name</label>
+            <input id="signup-name" class="auth-input" name="full_name" type="text" value="{{ full_name }}" required autofocus autocomplete="name" placeholder="e.g. Ram Kumar">
+          </div>
+          <div class="field">
+            <label for="signup-email">Email address</label>
+            <input id="signup-email" class="auth-input" name="email" type="text" value="{{ email }}" required autocomplete="email" placeholder="e.g. ram@gmail">
+          </div>
+          <div class="field">
+            <label for="signup-password">Password</label>
+            <input id="signup-password" class="auth-input" name="password" type="password" required autocomplete="new-password" placeholder="At least 4 characters">
+          </div>
+          <button type="submit" class="auth-submit" style="margin-block-start: 0.35rem;">Create account &amp; continue</button>
+        </form>
+      </div>
+
+      <footer class="auth-footer">
+        <span>Already have an account? <a href="{% url 'orders:login' %}">Sign in</a></span>
+        <span>Orders auto-link by email</span>
+      </footer>
+    </main>
+
+    <!-- Right Column: Same Blush-Peach Product Showcase -->
+    <aside class="auth-right" aria-label="Product preview">
+      <div class="auth-preview-stack">
+        <div class="preview-card">
+          <div class="preview-order-top">
+            <div>
+              <div style="font-size: 0.72rem; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Self-Service Support</div>
+              <div class="preview-order-id">Everything in one place</div>
+            </div>
+            <span class="badge badge--approved">Ready</span>
+          </div>
+          <div class="tinted-list">
+            <div class="tinted-row">
+              <span class="tinted-left"><span class="tinted-icon tinted-icon--mint" aria-hidden="true">●</span>Track order status</span>
+              <span class="tinted-val">Live timeline</span>
+            </div>
+            <div class="tinted-row">
+              <span class="tinted-left"><span class="tinted-icon tinted-icon--blue" aria-hidden="true">◷</span>Estimated arrival</span>
+              <span class="tinted-val">Instant ETA</span>
+            </div>
+            <div class="tinted-row">
+              <span class="tinted-left"><span class="tinted-icon tinted-icon--rose" aria-hidden="true">↺</span>Cancel or refund</span>
+              <span class="tinted-val">Right from chat</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-card">
+          <div class="preview-chat-body">
+            <div class="preview-bubble preview-bubble--out">
+              <div class="bubble-head">
+                <span class="bubble-sender">You</span>
+                <span class="bubble-time">2:06 PM <svg class="tick-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg></span>
+              </div>
+              Show my account data
+            </div>
+            <div class="preview-bubble preview-bubble--in">
+              <div class="bubble-head">
+                <span class="bubble-sender">SupportDesk Agent</span>
+                <span class="bubble-time">2:06 PM</span>
+              </div>
+              You have 1 active order, 0 cancelled, and full access to request refunds or cancel directly in chat.
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>

@@ -1,0 +1,78 @@
+{% extends "orders/base.html" %}
+{% block title %}My Account{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div style="display: flex; align-items: center; gap: 0.9rem;">
+    <span class="avatar avatar--lg avatar--{{ user_tone }}" aria-hidden="true">{{ user_initials }}</span>
+    <div>
+      <h1 id="main-content" tabindex="-1" class="page-title">{{ user_display }}</h1>
+      <p class="page-subtitle">{{ request.user.email|default:request.user.username }}{% if request.user.is_staff %} · Support Admin{% else %} · Customer{% endif %}</p>
+    </div>
+  </div>
+  <form method="post" action="{% url 'orders:logout' %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn--danger-outline">Sign out</button>
+  </form>
+</div>
+
+<div class="section-pad" style="display: flex; flex-direction: column; gap: 1.35rem;">
+  <div class="kpi-strip kpi-strip--4">
+    <div class="kpi-cell">
+      <div class="kpi-label">Total Orders</div>
+      <div class="kpi-value">{{ order_count }}</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Active Orders</div>
+      <div class="kpi-value">{{ active_count }}</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Total Spent</div>
+      <div class="kpi-value">{{ total_spent }}</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Refund Requests</div>
+      <div class="kpi-value">{{ refund_count }}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Profile Details</h2>
+      <a href="{% url 'orders:agent_chat' %}" class="card-link">Ask agent about my data →</a>
+    </div>
+    <div class="spec-row"><span class="spec-key">Name</span><span class="spec-val">{{ user_display }}</span></div>
+    <div class="spec-row"><span class="spec-key">Username</span><span class="spec-val">{{ request.user.username }}</span></div>
+    <div class="spec-row"><span class="spec-key">Email</span><span class="spec-val">{{ request.user.email|default:"Not set" }}</span></div>
+    <div class="spec-row"><span class="spec-key">Role</span><span class="spec-val">{% if request.user.is_staff %}Staff / Admin (all orders){% else %}Customer (own orders){% endif %}</span></div>
+    <div class="spec-row"><span class="spec-key">Member since</span><span class="spec-val">{{ request.user.date_joined|date:"M j, Y" }}</span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Your Orders</h2>
+      <a href="{% url 'orders:order_list' %}" class="card-link">View all →</a>
+    </div>
+    {% if orders %}
+      <ul class="row-list">
+        {% for o in orders %}
+          <li>
+            <a href="{% url 'orders:order_detail' o.order_number %}" class="row-item">
+              <div class="row-main">
+                <span class="row-title"><span class="tabular">{{ o.order_number }}</span> · {{ o.product.name }}</span>
+                <span class="row-sub">{{ o.eta_label }} · Qty {{ o.quantity }}</span>
+              </div>
+              <div class="row-end">
+                <span class="badge badge--{{ o.status }}">{{ o.get_status_display }}</span>
+                <span class="amount">{{ o.total_amount }}</span>
+              </div>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty-state">No orders linked to this account yet.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
