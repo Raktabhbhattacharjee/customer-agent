@@ -1,5 +1,10 @@
+from db import test_connection
+
+
 def main():
-    print("Hello from agent!")
+    print("=== Agent Project ===")
+    print("Checking database connection...")
+    test_connection()
 
 
 if __name__ == "__main__":
