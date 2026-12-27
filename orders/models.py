@@ -1,6 +1,7 @@
 import uuid
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -158,3 +159,63 @@ class RefundRequest(models.Model):
         if self.refund_amount is None and self.order_id is not None:
             self.refund_amount = self.order.total_amount
         super().save(*args, **kwargs)
+
+
+class KnowledgeDocument(models.Model):
+    class Category(models.TextChoices):
+        REFUNDS = "refunds", "Refunds & Returns"
+        SHIPPING = "shipping", "Shipping & Delivery"
+        CANCELLATIONS = "cancellations", "Cancellations"
+        PRODUCTS = "products", "Product Information"
+        INTERNAL = "internal", "Internal Support"
+
+    class Visibility(models.TextChoices):
+        CUSTOMER = "customer_visible", "Customer Visible"
+        STAFF = "staff_only", "Staff Only"
+
+    class Status(models.TextChoices):
+        INDEXED = "indexed", "Indexed"
+        PROCESSING = "processing", "Processing"
+        FAILED = "failed", "Failed"
+        ARCHIVED = "archived", "Archived"
+
+    title = models.CharField(max_length=200)
+    filename = models.CharField(max_length=200, blank=True, default="")
+    category = models.CharField(
+        max_length=32,
+        choices=Category.choices,
+        default=Category.REFUNDS,
+        db_index=True,
+    )
+    visibility = models.CharField(
+        max_length=24,
+        choices=Visibility.choices,
+        default=Visibility.CUSTOMER,
+        db_index=True,
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PROCESSING,
+        db_index=True,
+    )
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_documents",
+    )
+    version = models.CharField(max_length=20, default="1.0")
+    file_size_label = models.CharField(max_length=40, default="1.0 MB PDF")
+    chunk_count = models.PositiveIntegerField(default=0)
+    content_preview = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.get_status_display()})"
+

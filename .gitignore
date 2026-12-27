@@ -12,3 +12,6 @@ wheels/
 
 # Local design references
 design/
+
+# Local MCP configs containing API keys
+.agents/plugins/stitch/mcp_config.json

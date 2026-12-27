@@ -1,270 +1,256 @@
 {% extends "orders/base.html" %}
-{% block title %}Home{% endblock %}
+
+{% block title %}Overview — SupportDesk Customer Portal{% endblock %}
 
 {% block content %}
-<section class="portal-hero">
-  <div style="display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-block-end: 0.85rem;">
-    <a href="{% url 'orders:account' %}" class="chip" style="gap: 0.4rem;">
-      <span class="avatar avatar--sm avatar--dark" style="inline-size: 20px; block-size: 20px; font-size: 0.62rem;" aria-hidden="true">{{ request.user.first_name|default:request.user.username|slice:":1"|upper }}</span>
-      <span>{{ user_display }}</span>
-    </a>
-    <form method="post" action="{% url 'orders:logout' %}">
-      {% csrf_token %}
-      <button type="submit" class="chip">Sign out</button>
-    </form>
-  </div>
-  <h1 id="main-content" tabindex="-1" class="portal-hero-title">Welcome, {{ user_display }}!</h1>
-  <p class="portal-hero-sub">Check what happened to your order, track arrival timelines, inspect your data, or ask the agent to cancel an active order.</p>
+<main class="flex-1 min-w-0 px-6 py-8 lg:px-10 lg:py-10">
+  <div class="max-w-5xl mx-auto flex flex-col gap-8">
 
-  <form method="get" action="{% url 'orders:dashboard' %}" class="hero-search" role="search">
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="color: var(--ink-muted);" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <label for="hero-query" class="visually-hidden">Search orders, products, or refunds</label>
-    <input id="hero-query" name="q" type="search" value="{{ query }}" placeholder="Search your order #, product, or refund ticket...">
-    <button type="submit" class="btn btn--primary btn--sm">Search</button>
-  </form>
-
-  <div class="hero-chips">
-    <a href="{% url 'orders:agent_chat' %}" class="chip chip--active">Talk to Support Agent →</a>
-    <a href="{% url 'orders:account' %}" class="chip">My Account Data</a>
-    <a href="{% url 'orders:order_list' %}" class="chip">{% if request.user.is_staff %}All Orders{% else %}My Orders{% endif %}</a>
-    {% if query %}
-      <a href="{% url 'orders:dashboard' %}" class="chip">Clear search ×</a>
-    {% endif %}
-  </div>
-</section>
-
-<div class="portal-body">
-  <div class="portal-main">
-    {% if search_results %}
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">Search results for "{{ query }}"</h2>
-          <a href="{% url 'orders:dashboard' %}" class="card-link">Reset</a>
-        </div>
-        {% if search_results.orders or search_results.refunds or search_results.products %}
-          <ul class="row-list">
-            {% for o in search_results.orders %}
-              <li>
-                <a href="{% url 'orders:order_detail' o.order_number %}" class="row-item">
-                  <div class="row-lead">
-                    <span class="avatar avatar--sm avatar--{{ o.avatar_tone }}" aria-hidden="true">{{ o.customer_initials }}</span>
-                    <div class="row-main">
-                      <span class="row-title">{{ o.order_number }} <span class="badge badge--{{ o.status }}">{{ o.get_status_display }}</span></span>
-                      <span class="row-sub">{{ o.product.name }} · {{ o.eta_label }}</span>
-                    </div>
-                  </div>
-                  <div class="row-end"><span class="amount">{{ o.total_amount }}</span></div>
-                </a>
-              </li>
-            {% endfor %}
-            {% for r in search_results.refunds %}
-              <li>
-                <a href="{% url 'orders:refund_inbox' %}?ticket={{ r.request_number }}" class="row-item">
-                  <div class="row-lead">
-                    <span class="avatar avatar--sm avatar--amber" aria-hidden="true">RF</span>
-                    <div class="row-main">
-                      <span class="row-title">{{ r.request_number }} <span class="badge badge--{{ r.status }}">{{ r.get_status_display }}</span></span>
-                      <span class="row-sub">{{ r.order.order_number }} · {{ r.get_reason_display }}</span>
-                    </div>
-                  </div>
-                  <div class="row-end"><span class="amount">{{ r.refund_amount }}</span></div>
-                </a>
-              </li>
-            {% endfor %}
-            {% for p in search_results.products %}
-              <li>
-                <a href="{% url 'orders:product_list' %}?q={{ p.sku }}" class="row-item">
-                  <div class="row-lead">
-                    <span class="avatar avatar--sm avatar--slate" aria-hidden="true">{{ p.sku|slice:":2" }}</span>
-                    <div class="row-main">
-                      <span class="row-title">{{ p.name }} <span class="badge badge--neutral badge--no-dot">{{ p.sku }}</span></span>
-                      <span class="row-sub">{{ p.stock_quantity }} in stock</span>
-                    </div>
-                  </div>
-                  <div class="row-end"><span class="amount">{{ p.price }}</span></div>
-                </a>
-              </li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <div class="empty-state">No records match "{{ query }}".</div>
-        {% endif %}
+    <!-- Page Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 class="font-headline text-headline-lg text-light-on-surface">Good morning, {{ request.user.first_name|default:user_display }}</h1>
+        <p class="font-body text-body-md text-light-text-secondary mt-1">Track your recent orders, manage refunds, or ask SupportDesk AI for immediate help.</p>
       </div>
-    {% endif %}
-
-    <!-- 3 Centered Quick Tiles (img3.jpg) -->
-    <div class="quick-tiles">
-      <a href="{% url 'orders:order_list' %}" class="quick-tile">
-        <span class="tile-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
-        </span>
-        <span class="tile-label">{% if request.user.is_staff %}Orders{% else %}My Orders{% endif %}</span>
-        <span class="tile-count">{{ order_count }} order(s)</span>
+      <a href="{% url 'orders:agent_chat' %}" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change self-start sm:self-auto">
+        <span class="material-symbols-outlined" aria-hidden="true">chat_bubble_outline</span>
+        <span>Open Agent Chat</span>
       </a>
-      <a href="{% url 'orders:refund_inbox' %}" class="quick-tile">
-        <span class="tile-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        </span>
-        <span class="tile-label">Refunds</span>
-        <span class="tile-count">{{ open_refund_count }} open · {{ total_refund_count }} total</span>
-      </a>
-      <a href="{% url 'orders:product_list' %}" class="quick-tile">
-        <span class="tile-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-        </span>
-        <span class="tile-label">Products</span>
-        <span class="tile-count">{{ product_count }} items · {{ total_stock }} units</span>
-      </a>
-    </div>
+    </header>
 
-    <!-- Latest Order Arrival Timeline (img2.jpg stepper + img3.jpg progress card) -->
-    {% if latest_order %}
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Order Timeline — {{ latest_order.order_number }}</h2>
-            <div style="font-size: 0.78rem; color: var(--ink-muted);">{{ latest_order.product.name }} · {{ latest_order.eta_label }}</div>
-          </div>
-          <span class="badge badge--{{ latest_order.status }}">{{ latest_order.get_status_display }}</span>
+    <!-- Welcoming Peach Blush Support & Search Section -->
+    <section class="bg-peach-blush rounded-lg p-6 lg:p-8 flex flex-col gap-5">
+      <div class="max-w-xl">
+        <h2 class="font-headline text-title-lg text-peach-ink">How can we help with your order today?</h2>
+        <p class="font-body text-body-md text-peach-ink mt-1">Search by order number, check delivery estimates, or start a guided conversation with our assistant.</p>
+      </div>
+      <form method="get" action="{% url 'orders:agent_chat' %}" class="flex flex-col sm:flex-row gap-3">
+        <div class="relative flex-1 flex items-center">
+          <span class="material-symbols-outlined text-light-text-secondary absolute left-3.5 pointer-events-none" aria-hidden="true">search</span>
+          <input name="q" type="search" value="{{ query }}" placeholder="Ask a question or enter order ID (e.g., ORD-ALICE002)..." class="w-full pl-11 pr-4 py-2.5 rounded bg-light-surface border border-light-outline-strong text-body-md text-light-on-surface placeholder:text-muted-gray focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
         </div>
-        <div style="padding: 0.9rem 1.2rem 1rem;">
-          <ol class="stepper" style="margin: 0; padding: 0.35rem 0 0;" aria-label="Latest order timeline">
-            {% for step in latest_steps %}
-              <li class="step step--{{ step.state }}">
-                <span class="step-dot" aria-hidden="true">
-                  {% if step.state == "done" or step.state == "current" %}
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-                  {% else %}
-                    {{ forloop.counter }}
-                  {% endif %}
-                </span>
-                <span class="step-label">{{ step.label }}</span>
-              </li>
-            {% endfor %}
-          </ol>
-          <div style="display: flex; gap: 0.5rem; margin-block-start: 0.9rem; flex-wrap: wrap;">
-            <a href="{% url 'orders:order_detail' latest_order.order_number %}" class="btn btn--sm">View Full Timeline →</a>
-            {% if latest_order.can_cancel %}
-              <form method="post" action="{% url 'orders:order_cancel' latest_order.order_number %}">
-                {% csrf_token %}
-                <button type="submit" class="btn btn--danger-outline btn--sm">Cancel Order</button>
-              </form>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    {% endif %}
-
-    <!-- Recent Orders -->
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title">{% if request.user.is_staff %}Recent Orders{% else %}My Orders{% endif %}</h2>
-        <a href="{% url 'orders:order_list' %}" class="card-link">View all →</a>
-      </div>
-      {% if recent_orders %}
-        <ul class="row-list">
-          {% for order in recent_orders %}
-            <li>
-              <a href="{% url 'orders:order_detail' order.order_number %}" class="row-item">
-                <div class="row-lead">
-                  <span class="avatar avatar--sm avatar--{{ order.avatar_tone }}" aria-hidden="true">{{ order.customer_initials }}</span>
-                  <div class="row-main">
-                    <span class="row-title">
-                      <span class="tabular">{{ order.order_number }}</span>
-                      <span style="font-weight: 400; color: var(--ink-muted);">· {{ order.product.name }}</span>
-                    </span>
-                    <span class="row-sub">{{ order.eta_label }} · Qty {{ order.quantity }}</span>
-                  </div>
-                </div>
-                <div class="row-end">
-                  <span class="badge badge--{{ order.status }}">{{ order.get_status_display }}</span>
-                  <span class="amount">{{ order.total_amount }}</span>
-                </div>
-              </a>
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <div class="empty-state">No orders on your account yet. <a href="{% url 'orders:order_list' %}" style="text-decoration: underline;">Place an order</a> to get started.</div>
-      {% endif %}
-    </div>
-
-    <!-- Refunds -->
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title">Refund Requests</h2>
-        <a href="{% url 'orders:refund_inbox' %}" class="card-link">Open inbox →</a>
-      </div>
-      {% if recent_refunds %}
-        <ul class="row-list">
-          {% for refund in recent_refunds %}
-            <li>
-              <a href="{% url 'orders:refund_inbox' %}?ticket={{ refund.request_number }}" class="row-item">
-                <div class="row-lead">
-                  <span class="avatar avatar--sm avatar--{{ refund.avatar_tone }}" aria-hidden="true">{{ refund.customer_initials }}</span>
-                  <div class="row-main">
-                    <span class="row-title">
-                      <span class="tabular">{{ refund.request_number }}</span>
-                      <span class="badge badge--neutral badge--no-dot">{{ refund.get_reason_display }}</span>
-                    </span>
-                    <span class="row-sub">{{ refund.order.order_number }} · {{ refund.order.customer_name }}</span>
-                  </div>
-                </div>
-                <div class="row-end">
-                  <span class="badge badge--{{ refund.status }}">{{ refund.get_status_display }}</span>
-                  <span class="amount">{{ refund.refund_amount }}</span>
-                </div>
-              </a>
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <div class="empty-state">No refund requests yet.</div>
-      {% endif %}
-    </div>
-  </div>
-
-  <!-- Right Panel: Live Actionable Agent Chat (img3 placement + img1 bubbles) -->
-  <aside class="card home-chat" aria-label="Support Agent Chat">
-    <div class="card-header">
-      <div style="display: flex; align-items: center; gap: 0.5rem;">
-        <span class="avatar avatar--sm avatar--dark" aria-hidden="true">AI</span>
-        <h2 class="card-title">Agent Chat</h2>
-      </div>
-      <a href="{% url 'orders:agent_chat' %}" class="card-link">Full view →</a>
-    </div>
-
-    <div id="agent-chat-log" class="chat-stream home-chat-body" role="log" aria-live="polite" aria-relevant="additions">
-      <div class="msg-row msg-row--in">
-        <span class="avatar avatar--sm avatar--mint" aria-hidden="true">CA</span>
-        <div class="msg-col">
-          <div class="bubble bubble--mint">
-            <div class="bubble-head">
-              <span class="bubble-sender">Support Agent</span>
-              <span class="bubble-time">Now</span>
-            </div>
-            <div>Hi {{ user_display }}! Ask what happened to your order, check arrival dates, view your account data, or tell me to cancel an order.</div>
-            <div class="bubble-links">
-              {% for p in quick_prompts %}
-                <button type="button" class="attachment-pill {% if 'Cancel' in p.label %}attachment-pill--danger{% endif %}" data-chat-prompt="{{ p.prompt }}">{{ p.label }}</button>
-              {% endfor %}
-            </div>
-          </div>
-          <span class="bubble-caption">Message Received · Ready</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="home-chat-footer">
-      <form id="agent-chat-form" class="composer-bar">
-        {% csrf_token %}
-        <label for="agent-chat-input" class="visually-hidden">Type your message</label>
-        <input id="agent-chat-input" type="text" autocomplete="off" placeholder="Ask about your order or say 'cancel'...">
-        <button type="submit" class="send-btn" aria-label="Send message">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+        <button type="submit" class="inline-flex items-center justify-center px-5 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change shrink-0">
+          <span>Ask Assistant</span>
         </button>
       </form>
+    </section>
+
+    <!-- Four Compact Quick Navigation Tiles -->
+    <section aria-label="Quick navigation">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+        <a href="{% url 'orders:agent_chat' %}" class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-3 hover:border-light-outline-strong hover:bg-light-surface-subtle transition-colors duration-state-change">
+          <div class="flex items-center justify-between">
+            <span class="material-symbols-outlined text-light-on-surface" aria-hidden="true">smart_toy</span>
+            <span class="material-symbols-outlined text-light-text-secondary" aria-hidden="true">arrow_forward</span>
+          </div>
+          <div>
+            <h3 class="font-headline text-title-md text-light-on-surface">Agent Chat</h3>
+            <p class="font-body text-body-sm text-light-text-secondary mt-0.5">Instant order &amp; policy help</p>
+          </div>
+        </a>
+
+        <a href="{% url 'orders:order_list' %}" class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-3 hover:border-light-outline-strong hover:bg-light-surface-subtle transition-colors duration-state-change">
+          <div class="flex items-center justify-between">
+            <span class="material-symbols-outlined text-light-on-surface" aria-hidden="true">local_shipping</span>
+            <span class="material-symbols-outlined text-light-text-secondary" aria-hidden="true">arrow_forward</span>
+          </div>
+          <div>
+            <h3 class="font-headline text-title-md text-light-on-surface">Track Orders</h3>
+            <p class="font-body text-body-sm text-light-text-secondary mt-0.5">{{ order_count }} total order{{ order_count|pluralize }}</p>
+          </div>
+        </a>
+
+        <a href="{% url 'orders:refund_inbox' %}" class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-3 hover:border-light-outline-strong hover:bg-light-surface-subtle transition-colors duration-state-change">
+          <div class="flex items-center justify-between">
+            <span class="material-symbols-outlined text-light-on-surface" aria-hidden="true">assignment_return</span>
+            <span class="material-symbols-outlined text-light-text-secondary" aria-hidden="true">arrow_forward</span>
+          </div>
+          <div>
+            <h3 class="font-headline text-title-md text-light-on-surface">Refunds</h3>
+            <p class="font-body text-body-sm text-light-text-secondary mt-0.5">{{ open_refund_count }} awaiting review</p>
+          </div>
+        </a>
+
+        <a href="{% url 'orders:product_list' %}" class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-3 hover:border-light-outline-strong hover:bg-light-surface-subtle transition-colors duration-state-change">
+          <div class="flex items-center justify-between">
+            <span class="material-symbols-outlined text-light-on-surface" aria-hidden="true">inventory_2</span>
+            <span class="material-symbols-outlined text-light-text-secondary" aria-hidden="true">arrow_forward</span>
+          </div>
+          <div>
+            <h3 class="font-headline text-title-md text-light-on-surface">Browse Catalog</h3>
+            <p class="font-body text-body-sm text-light-text-secondary mt-0.5">{{ product_count }} products available</p>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- Latest Order Status Card + Refund Request Summary -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      <!-- Latest Order Status Card (2 cols) -->
+      <article class="lg:col-span-2 bg-light-surface border border-light-outline rounded-md p-6 flex flex-col justify-between gap-5">
+        {% if latest_order %}
+          <div class="flex flex-col gap-5">
+            <header class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="font-label text-label-sm text-light-text-secondary">Latest Order</p>
+                <h2 class="font-headline text-title-lg text-light-on-surface tabular-nums mt-0.5">{{ latest_order.order_number }} · {{ latest_order.product.name }}</h2>
+              </div>
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm {% if latest_order.status == 'cancelled' %}bg-soft-rose text-rose-ink{% elif latest_order.status == 'delivered' or latest_order.status == 'confirmed' %}bg-soft-mint text-mint-ink{% else %}bg-peach-blush text-peach-ink{% endif %}">
+                {{ latest_order.get_status_display }}
+              </span>
+            </header>
+
+            <!-- 4-Stage Fulfillment Stepper -->
+            <div class="grid grid-cols-4 gap-2 pt-1">
+              {% for step in latest_steps|slice:":4" %}
+                <div class="flex flex-col gap-1.5">
+                  <div class="h-1.5 rounded-full {% if step.state == 'done' or step.state == 'current' %}bg-light-primary{% else %}bg-light-surface-muted{% endif %}"></div>
+                  <span class="font-label text-label-sm {% if step.state == 'done' or step.state == 'current' %}text-light-on-surface{% else %}text-light-text-secondary{% endif %}">{{ step.label }}</span>
+                </div>
+              {% endfor %}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-body-sm text-light-text-secondary">
+              <span>Total: <strong class="font-label text-light-on-surface tabular-nums">${{ latest_order.total_amount }}</strong></span>
+              <span>{{ latest_order.eta_label }}</span>
+            </div>
+          </div>
+
+          <footer class="flex flex-wrap items-center gap-3 pt-4 border-t border-light-outline">
+            <a href="{% url 'orders:agent_chat' %}?order={{ latest_order.order_number }}" class="px-3.5 py-2 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md hover:bg-light-surface-subtle transition-colors duration-state-change">
+              Ask Assistant About Order
+            </a>
+            {% if latest_order.can_cancel %}
+              <button type="button" onclick="openCancelDialog('{{ latest_order.order_number }}', '{% url 'orders:order_cancel' latest_order.order_number %}')" class="px-3.5 py-2 rounded bg-soft-rose text-rose-ink font-label text-label-md hover:opacity-90 transition-opacity duration-state-change">
+                Cancel Order
+              </button>
+            {% endif %}
+          </footer>
+        {% else %}
+          <div class="py-8 text-center">
+            <p class="font-headline text-title-md text-light-on-surface">No orders yet</p>
+            <p class="font-body text-body-sm text-light-text-secondary mt-1">Browse the catalog or place your first order.</p>
+            <a href="{% url 'orders:order_list' %}" class="inline-flex mt-4 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md">Go to Orders</a>
+          </div>
+        {% endif %}
+      </article>
+
+      <!-- Refund Request Summary (1 col) -->
+      <article class="bg-light-surface border border-light-outline rounded-md p-6 flex flex-col justify-between gap-5">
+        {% with latest_ref=recent_refunds.0 %}
+          {% if latest_ref %}
+            <div class="flex flex-col gap-3">
+              <header class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="font-label text-label-sm text-light-text-secondary">Active Refund Request</p>
+                  <h2 class="font-headline text-title-lg text-light-on-surface tabular-nums mt-0.5">{{ latest_ref.request_number }}</h2>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm shrink-0 whitespace-nowrap {% if latest_ref.status == 'approved' or latest_ref.status == 'processed' %}bg-soft-mint text-mint-ink{% elif latest_ref.status == 'rejected' %}bg-soft-rose text-rose-ink{% else %}bg-peach-blush text-peach-ink{% endif %}">
+                  {% if latest_ref.status == 'pending' %}Awaiting Review{% else %}{{ latest_ref.get_status_display }}{% endif %}
+                </span>
+              </header>
+              <p class="font-body text-body-md text-light-on-surface">{{ latest_ref.order.product.name }} · <span class="tabular-nums font-label">${{ latest_ref.refund_amount }}</span></p>
+              <p class="font-body text-body-sm text-light-text-secondary">Submitted {{ latest_ref.created_at|date:"M d, Y" }} for order {{ latest_ref.order.order_number }}. Approved refunds process within 3–5 business days.</p>
+            </div>
+            <footer class="pt-4 border-t border-light-outline">
+              <a href="{% url 'orders:refund_inbox' %}?ticket={{ latest_ref.request_number }}" class="inline-flex items-center gap-1.5 font-label text-label-md text-light-on-surface hover:underline">
+                <span>View Refund History</span>
+                <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">arrow_forward</span>
+              </a>
+            </footer>
+          {% else %}
+            <div class="flex flex-col gap-2 py-4">
+              <p class="font-label text-label-sm text-light-text-secondary">Refund Requests</p>
+              <h2 class="font-headline text-title-md text-light-on-surface">No active requests</h2>
+              <p class="font-body text-body-sm text-light-text-secondary">Need to return a delivered item? Submit a request anytime from the Refunds page.</p>
+            </div>
+            <footer class="pt-4 border-t border-light-outline">
+              <a href="{% url 'orders:refund_inbox' %}" class="inline-flex items-center gap-1.5 font-label text-label-md text-light-on-surface hover:underline">
+                <span>Open Refunds</span>
+                <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">arrow_forward</span>
+              </a>
+            </footer>
+          {% endif %}
+        {% endwith %}
+      </article>
+    </section>
+
+    <!-- Recent Orders Section -->
+    <section id="orders" class="flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-headline text-title-lg text-light-on-surface">Recent orders</h2>
+        <a href="{% url 'orders:order_list' %}" class="font-label text-label-md text-light-text-secondary hover:text-light-on-surface">View all orders</a>
+      </div>
+      <div class="bg-light-surface border border-light-outline rounded-md overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-light-surface-subtle border-b border-light-outline">
+              <tr>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Order</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Product</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Date</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Status</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline">
+              {% for order in recent_orders %}
+                <tr class="hover:bg-light-surface-subtle transition-colors duration-state-change">
+                  <td class="px-5 py-3.5 font-label text-label-md text-light-on-surface tabular-nums">
+                    <a href="{% url 'orders:order_detail' order.order_number %}" class="hover:underline">{{ order.order_number }}</a>
+                  </td>
+                  <td class="px-5 py-3.5 font-body text-body-md text-light-on-surface">{{ order.product.name }}</td>
+                  <td class="px-5 py-3.5 font-body text-body-sm text-light-text-secondary">{{ order.created_at|date:"M d, Y" }}</td>
+                  <td class="px-5 py-3.5">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm {% if order.status == 'confirmed' %}bg-soft-mint text-mint-ink{% elif order.status == 'cancelled' %}bg-soft-rose text-rose-ink{% else %}bg-light-surface-subtle text-light-on-surface border border-light-outline{% endif %}">
+                      {{ order.get_status_display }}
+                    </span>
+                  </td>
+                  <td class="px-5 py-3.5 font-body text-body-md text-light-on-surface text-right tabular-nums">${{ order.total_amount }}</td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="5" class="px-5 py-8 text-center font-body text-body-md text-light-text-secondary">No orders found yet.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+{% endblock %}
+
+{% block dialogs %}
+<div id="cancel-dialog" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-light-primary/30 p-4">
+  <div role="dialog" aria-modal="true" aria-labelledby="cancel-dialog-title" class="bg-light-surface border border-light-outline rounded-lg max-w-md w-full p-6 flex flex-col gap-4">
+    <div class="flex items-start justify-between gap-3">
+      <h3 id="cancel-dialog-title" class="font-headline text-title-lg text-light-on-surface">Cancel order <span id="cancel-order-id" class="tabular-nums"></span>?</h3>
+      <button type="button" onclick="closeCancelDialog()" aria-label="Close dialog" class="text-light-text-secondary hover:text-light-on-surface">
+        <span class="material-symbols-outlined">close</span>
+      </button>
     </div>
-  </aside>
+    <p class="font-body text-body-md text-light-text-secondary">This order has not been delivered yet. Cancelling will immediately stop fulfillment.</p>
+    <form id="cancel-order-form" method="post" action="" class="flex items-center justify-end gap-3 pt-2">
+      {% csrf_token %}
+      <button type="button" onclick="closeCancelDialog()" class="px-4 py-2 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md hover:bg-light-surface-subtle">Keep Order</button>
+      <button type="submit" class="px-4 py-2 rounded bg-soft-rose text-rose-ink font-label text-label-md hover:opacity-90">Confirm Cancellation</button>
+    </form>
+  </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function openCancelDialog(orderId, cancelUrl) {
+    document.getElementById('cancel-order-id').textContent = orderId;
+    document.getElementById('cancel-order-form').action = cancelUrl;
+    document.getElementById('cancel-dialog').hidden = false;
+  }
+  function closeCancelDialog() {
+    document.getElementById('cancel-dialog').hidden = true;
+  }
+</script>
 {% endblock %}

@@ -8,6 +8,7 @@ urlpatterns = [
     path("login/", views.login_view, name="login"),
     path("signup/", views.signup_view, name="signup"),
     path("logout/", views.logout_view, name="logout"),
+    path("switch-workspace/<str:mode>/", views.switch_workspace, name="switch_workspace"),
     path("", views.dashboard, name="dashboard"),
     path("chat/", views.agent_chat, name="agent_chat"),
     path("account/", views.account_view, name="account"),
@@ -21,6 +22,9 @@ urlpatterns = [
     path("refunds/", views.refund_inbox, name="refund_inbox"),
     path("refunds/create/", views.refund_create, name="refund_create"),
     path("refunds/<str:request_number>/update/", views.refund_update, name="refund_update"),
+    path("knowledge-base/", views.knowledge_base_dashboard, name="knowledge_base"),
+    path("knowledge-base/upload/", views.knowledge_doc_upload, name="knowledge_doc_upload"),
+    path("knowledge-base/<int:pk>/action/", views.knowledge_doc_action, name="knowledge_doc_action"),
     path("api/search/", views.search_api, name="search_api"),
     path("api/chat/", views.chat_api, name="chat_api"),
 ]

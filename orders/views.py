@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .models import Order, Product, RefundRequest
+from .models import KnowledgeDocument, Order, Product, RefundRequest
 
 User = get_user_model()
 
@@ -327,6 +327,111 @@ def signup_view(request):
 def logout_view(request):
     logout(request)
     return redirect(f"{reverse('orders:login')}?signed_out=1")
+
+
+@login_required
+def switch_workspace(request, mode):
+    if mode == "staff" and (request.user.is_staff or request.user.is_superuser):
+        request.session["workspace_mode"] = "staff"
+        return redirect("orders:refund_inbox")
+    request.session["workspace_mode"] = "customer"
+    return redirect("orders:dashboard")
+
+
+@login_required
+def knowledge_base_dashboard(request):
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, "The Knowledge Base is restricted to support staff.")
+        return redirect("orders:dashboard")
+
+    request.session["workspace_mode"] = "staff"
+    docs_qs = KnowledgeDocument.objects.select_related("uploaded_by").all()
+
+    context = {
+        "nav_active": "knowledge_base",
+        "documents": docs_qs,
+        "total_docs": docs_qs.count(),
+        "indexed_count": docs_qs.filter(status=KnowledgeDocument.Status.INDEXED).count(),
+        "processing_count": docs_qs.filter(status=KnowledgeDocument.Status.PROCESSING).count(),
+        "failed_count": docs_qs.filter(status=KnowledgeDocument.Status.FAILED).count(),
+        "category_choices": KnowledgeDocument.Category.choices,
+        "visibility_choices": KnowledgeDocument.Visibility.choices,
+        "status_choices": KnowledgeDocument.Status.choices,
+        "user_display": _display_name(request.user),
+    }
+    return render(request, "orders/knowledge_base.html", context)
+
+
+@login_required
+@require_POST
+def knowledge_doc_upload(request):
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, "Only staff can upload knowledge documents.")
+        return redirect("orders:dashboard")
+
+    title = request.POST.get("title", "").strip()
+    category = request.POST.get("category", KnowledgeDocument.Category.REFUNDS).strip()
+    visibility = request.POST.get("visibility", KnowledgeDocument.Visibility.CUSTOMER).strip()
+    content_preview = request.POST.get("content_preview", "").strip()
+    uploaded_file = request.FILES.get("file")
+
+    if not title:
+        messages.error(request, "Document title is required.")
+        return redirect("orders:knowledge_base")
+
+    if category not in dict(KnowledgeDocument.Category.choices):
+        category = KnowledgeDocument.Category.REFUNDS
+    if visibility not in dict(KnowledgeDocument.Visibility.choices):
+        visibility = KnowledgeDocument.Visibility.CUSTOMER
+
+    filename = uploaded_file.name if uploaded_file else re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") + ".pdf"
+    if uploaded_file:
+        kb = max(1, uploaded_file.size // 1024)
+        ext = filename.rsplit(".", 1)[-1].upper() if "." in filename else "FILE"
+        size_label = f"{kb / 1024:.1f} MB {ext}" if kb >= 1024 else f"{kb} KB {ext}"
+    else:
+        size_label = "1.0 MB PDF"
+
+    KnowledgeDocument.objects.create(
+        title=title,
+        filename=filename,
+        category=category,
+        visibility=visibility,
+        status=KnowledgeDocument.Status.PROCESSING,
+        uploaded_by=request.user,
+        version="1.0",
+        file_size_label=size_label,
+        chunk_count=0,
+        content_preview=content_preview or "Queued for extraction and RAG chunk indexing.",
+    )
+    messages.success(request, f"Uploaded '{title}' and queued it for indexing.")
+    return redirect("orders:knowledge_base")
+
+
+@login_required
+@require_POST
+def knowledge_doc_action(request, pk):
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, "Only staff can manage knowledge documents.")
+        return redirect("orders:dashboard")
+
+    doc = get_object_or_404(KnowledgeDocument, pk=pk)
+    action = request.POST.get("action", "").strip()
+    if action == "reprocess":
+        doc.status = KnowledgeDocument.Status.INDEXED
+        if doc.chunk_count == 0:
+            doc.chunk_count = 12
+        doc.save(update_fields=["status", "chunk_count", "updated_at"])
+        messages.success(request, f"Reprocessed and indexed '{doc.title}'.")
+    elif action == "archive":
+        doc.status = KnowledgeDocument.Status.ARCHIVED
+        doc.save(update_fields=["status", "updated_at"])
+        messages.info(request, f"Archived '{doc.title}'.")
+    elif action == "delete":
+        title = doc.title
+        doc.delete()
+        messages.success(request, f"Deleted '{title}' from the Knowledge Base.")
+    return redirect("orders:knowledge_base")
 
 
 # ================= Main App Views =================
@@ -664,6 +769,7 @@ def product_create(request):
 
 @login_required
 def refund_inbox(request):
+    request.session["workspace_mode"] = "staff" if (request.user.is_staff or request.user.is_superuser) else "customer"
     query = request.GET.get("q", "").strip()
     status_filter = request.GET.get("status", "").strip()
     ticket_param = request.GET.get("ticket", "").strip()
@@ -1044,6 +1150,28 @@ def chat_api(request):
             "actions": actions,
             "context": _order_context_card(focus),
         })
+
+    # 5b. POLICY / KNOWLEDGE BASE QUESTIONS (Customer Visible + Indexed docs only!)
+    if any(k in lower for k in ("policy", "how long", "return", "shipping guideline", "cancellation")):
+        if "cancel" in lower:
+            cat = KnowledgeDocument.Category.CANCELLATIONS
+        elif "ship" in lower or "deliver" in lower:
+            cat = KnowledgeDocument.Category.SHIPPING
+        else:
+            cat = KnowledgeDocument.Category.REFUNDS
+        doc = KnowledgeDocument.objects.filter(
+            category=cat,
+            visibility=KnowledgeDocument.Visibility.CUSTOMER,
+            status=KnowledgeDocument.Status.INDEXED,
+        ).first()
+        if doc:
+            return JsonResponse({
+                "reply": doc.content_preview,
+                "citation": f"{doc.title} · {doc.get_category_display()} · v{doc.version}",
+                "links": [],
+                "actions": [{"label": "Track my order", "prompt": "what happened to my order"}],
+                "context": None,
+            })
 
     # 6. REFUND SUMMARY
     if "refund" in lower:

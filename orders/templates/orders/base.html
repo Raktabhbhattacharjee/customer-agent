@@ -2,164 +2,299 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}SupportDesk{% endblock %} | Customer Agent</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'orders/styles.css' %}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}SupportDesk{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'warm-stone': '#F4F1E9',
+            'crisp-white': '#FFFFFF',
+            'dark-charcoal': '#20211F',
+            'muted-gray': '#858782',
+            'soft-mint': '#DDF3E8',
+            'peach-blush': '#F5DED3',
+            'soft-rose': '#F5E2E3',
+            'mint-ink': '#0C1F19',
+            'peach-ink': '#251912',
+            'rose-ink': '#690005',
+            'light-background': '#F4F1E9',
+            'light-on-background': '#20211F',
+            'light-surface': '#FFFFFF',
+            'light-on-surface': '#20211F',
+            'light-surface-subtle': '#F2F1ED',
+            'light-on-surface-subtle': '#20211F',
+            'light-surface-muted': '#E4E2DF',
+            'light-on-surface-muted': '#464745',
+            'light-primary': '#20211F',
+            'light-on-primary': '#FFFFFF',
+            'light-secondary': '#DDF3E8',
+            'light-on-secondary': '#0C1F19',
+            'light-tertiary': '#F5DED3',
+            'light-on-tertiary': '#251912',
+            'light-error': '#F5E2E3',
+            'light-on-error': '#690005',
+            'light-error-strong': '#93000A',
+            'light-on-error-strong': '#FFFFFF',
+            'light-outline': '#E4E2DF',
+            'light-outline-strong': '#C7C6C3',
+            'light-text-secondary': '#5E5E5C',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'full': '9999px',
+          },
+          fontFamily: {
+            'headline': ['"Inter"', 'sans-serif'],
+            'title': ['"Inter"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+            'label': ['"Inter"', 'sans-serif'],
+          },
+          fontSize: {
+            'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '600' }],
+            'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+            'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+            'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+            'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+          },
+          transitionDuration: {
+            'state-change': '120ms',
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  {% block extra_head %}{% endblock %}
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+      font-size: 20px;
+    }
+    [hidden] { display: none !important; }
+  </style>
 </head>
-<body>
-  <a href="#main-content" class="skip-link visually-hidden">Skip to content</a>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row">
 
-  <header class="mobile-header">
-    <a href="{% url 'orders:dashboard' %}" class="brand-row">
-      <span class="brand-mark" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-      </span>
-      <span class="brand-name">SupportDesk</span>
-    </a>
-    <button type="button" id="mobile-menu-btn" class="icon-btn" aria-controls="app-sidebar" aria-expanded="false" aria-label="Toggle navigation menu">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
-    </button>
-  </header>
-
-  <div class="app-shell">
-    <!-- Consistent rich img2.jpg warm stone sidebar with auth footer -->
-    <aside id="app-sidebar" class="sidebar sidebar--collapsed">
-      <a href="{% url 'orders:dashboard' %}" class="brand-row">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-        </span>
-        <span class="brand-name">SupportDesk</span>
-      </a>
-
-      <div class="workspace-card">
-        <span class="avatar avatar--sm avatar--mint" aria-hidden="true">CA</span>
-        <div class="workspace-meta">
-          <span class="workspace-title">Customer Agent</span>
-          <span class="workspace-sub">{% if request.user.is_staff %}Admin Portal{% else %}Customer Portal{% endif %}</span>
+    <!-- Mobile Top Bar -->
+    <header class="lg:hidden flex items-center justify-between px-4 py-3 bg-light-surface border-b border-light-outline">
+      <div class="flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">support_agent</span>
         </div>
+        <span class="font-headline text-title-md text-light-on-surface">SupportDesk</span>
+        {% if workspace_mode == 'staff' %}
+          <span class="px-2 py-0.5 rounded bg-light-surface-subtle border border-light-outline font-label text-label-sm text-light-text-secondary">Staff</span>
+        {% endif %}
       </div>
-
-      <button type="button" class="sidebar-search-btn" data-open-dialog="command-search-dialog" aria-label="Search workspace">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <span>Search</span>
-        <span class="kbd-badge" aria-hidden="true">⌘K</span>
+      <button type="button" onclick="toggleMobileSidebar()" aria-label="Open navigation menu" class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface hover:bg-light-surface-subtle">
+        <span class="material-symbols-outlined">menu</span>
       </button>
+    </header>
 
-      <nav aria-label="Workspace" class="nav-group">
-        <p class="nav-group-label">Workspace</p>
-        <ul class="nav-list">
-          <li>
-            <a href="{% url 'orders:dashboard' %}" class="nav-link" {% if nav_active == 'overview' %}aria-current="page"{% endif %}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-              <span>Home</span>
+    <!-- Fixed-width Sidebar -->
+    <aside id="app-sidebar" class="hidden lg:flex lg:w-[248px] lg:shrink-0 bg-light-surface border-r border-light-outline flex-col justify-between min-h-screen">
+      <div class="p-5 flex flex-col gap-6">
+        <!-- Brand Logo -->
+        <div class="flex flex-col gap-2.5 px-2">
+          <div class="flex items-center justify-between">
+            <a href="{% if workspace_mode == 'staff' %}{% url 'orders:refund_inbox' %}{% else %}{% url 'orders:dashboard' %}{% endif %}" class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+                <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">support_agent</span>
+              </div>
+              <span class="font-headline text-title-md text-light-on-surface">SupportDesk</span>
             </a>
-          </li>
-          <li>
-            <a href="{% url 'orders:agent_chat' %}" class="nav-link" {% if nav_active == 'chat' %}aria-current="page"{% endif %}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.75 13.56L3 21l4.44-1.25A9 9 0 1 0 12 3z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>
-              <span>Agent Chat</span>
-            </a>
-          </li>
-          <li>
-            <a href="{% url 'orders:order_list' %}" class="nav-link" {% if nav_active == 'orders' %}aria-current="page"{% endif %}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
-              <span>{% if request.user.is_staff %}Orders{% else %}My Orders{% endif %}</span>
-            </a>
-          </li>
-          <li>
-            <a href="{% url 'orders:refund_inbox' %}" class="nav-link" {% if nav_active == 'refunds' %}aria-current="page"{% endif %}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <span>Refunds</span>
-              {% if open_refunds_count > 0 %}
-                <span class="nav-badge" aria-label="{{ open_refunds_count }} open">{{ open_refunds_count }}</span>
-              {% endif %}
-            </a>
-          </li>
-          <li>
-            <a href="{% url 'orders:product_list' %}" class="nav-link" {% if nav_active == 'products' %}aria-current="page"{% endif %}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-              <span>Products</span>
-            </a>
-          </li>
-        </ul>
-      </nav>
+            <button type="button" onclick="toggleMobileSidebar()" class="lg:hidden text-light-text-secondary hover:text-light-on-surface" aria-label="Close navigation menu">
+              <span class="material-symbols-outlined">close</span>
+            </button>
+          </div>
+          {% if workspace_mode == 'staff' %}
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-light-surface-subtle border border-light-outline self-start">
+              <span class="w-1.5 h-1.5 rounded-full bg-light-primary"></span>
+              <span class="font-label text-label-sm text-light-text-secondary">Internal Support Workspace</span>
+            </div>
+          {% endif %}
+        </div>
 
-      <nav aria-label="Account" class="nav-group">
-        <p class="nav-group-label">Account</p>
-        <ul class="nav-list">
-          <li>
-            <a href="{% url 'orders:account' %}" class="nav-link" {% if nav_active == 'account' %}aria-current="page"{% endif %}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-              <span>My Data</span>
-            </a>
-          </li>
-          {% if request.user.is_staff %}
-            <li>
-              <a href="/admin/" class="nav-link">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        {% if workspace_mode == 'staff' %}
+          <!-- Staff Navigation -->
+          <nav aria-label="Staff workspace navigation" class="flex flex-col gap-6">
+            <div class="flex flex-col gap-1">
+              <p class="px-2.5 pb-1 font-label text-label-sm text-light-text-secondary tracking-wide uppercase">Workspace</p>
+              <a href="{% url 'orders:dashboard' %}" class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'overview' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">dashboard</span>
+                <span>Overview</span>
+              </a>
+              <a href="{% url 'orders:order_list' %}" class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'orders' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">package_2</span>
+                <span>Orders</span>
+              </a>
+              <a href="{% url 'orders:refund_inbox' %}" class="flex items-center justify-between gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'refunds' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="flex items-center gap-3">
+                  <span class="material-symbols-outlined" aria-hidden="true">assignment_return</span>
+                  <span>Refunds</span>
+                </span>
+                {% if open_refunds_count > 0 %}
+                  <span class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm tabular-nums">{{ open_refunds_count }}</span>
+                {% endif %}
+              </a>
+              <a href="{% url 'orders:product_list' %}" class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'products' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+                <span>Products</span>
+              </a>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <p class="px-2.5 pb-1 font-label text-label-sm text-light-text-secondary tracking-wide uppercase">Knowledge</p>
+              <a href="{% url 'orders:knowledge_base' %}" class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'knowledge_base' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+                <span>Knowledge Base</span>
+              </a>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <p class="px-2.5 pb-1 font-label text-label-sm text-light-text-secondary tracking-wide uppercase">Administration</p>
+              <a href="/admin/" class="flex items-center gap-3 px-2.5 py-2 rounded text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+                <span class="material-symbols-outlined" aria-hidden="true">settings</span>
                 <span>Django Admin</span>
               </a>
-            </li>
-          {% endif %}
-        </ul>
-      </nav>
+            </div>
+          </nav>
+        {% else %}
+          <!-- Customer Navigation -->
+          <nav aria-label="Customer portal navigation" class="flex flex-col gap-6">
+            <div class="flex flex-col gap-1">
+              <p class="px-2.5 pb-1 font-label text-label-sm text-light-text-secondary tracking-wide uppercase">Main</p>
+              <a href="{% url 'orders:dashboard' %}" {% if nav_active == 'overview' %}aria-current="page"{% endif %} class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'overview' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">home</span>
+                <span>Overview</span>
+              </a>
+              <a href="{% url 'orders:agent_chat' %}" {% if nav_active == 'chat' %}aria-current="page"{% endif %} class="flex items-center justify-between gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'chat' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="flex items-center gap-3">
+                  <span class="material-symbols-outlined" aria-hidden="true">chat_bubble_outline</span>
+                  <span>Agent Chat</span>
+                </span>
+                <span class="w-2 h-2 rounded-full bg-mint-ink" aria-label="Assistant online"></span>
+              </a>
+              <a href="{% url 'orders:order_list' %}" {% if nav_active == 'orders' %}aria-current="page"{% endif %} class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'orders' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">package_2</span>
+                <span>Orders</span>
+              </a>
+              <a href="{% url 'orders:refund_inbox' %}" {% if nav_active == 'refunds' %}aria-current="page"{% endif %} class="flex items-center justify-between gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'refunds' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="flex items-center gap-3">
+                  <span class="material-symbols-outlined" aria-hidden="true">assignment_return</span>
+                  <span>Refunds</span>
+                </span>
+                {% if open_refunds_count > 0 %}
+                  <span class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm tabular-nums">{{ open_refunds_count }}</span>
+                {% endif %}
+              </a>
+              <a href="{% url 'orders:product_list' %}" {% if nav_active == 'products' %}aria-current="page"{% endif %} class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'products' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+                <span>Products</span>
+              </a>
+            </div>
 
-      <div class="sidebar-footer">
-        <a href="{% url 'orders:account' %}" class="user-footer-card" aria-label="View my account data">
-          <span class="avatar avatar--sm avatar--dark" aria-hidden="true">{{ request.user.first_name|default:request.user.username|slice:":1"|upper }}</span>
-          <div class="workspace-meta">
-            <span class="workspace-title">{{ request.user.get_full_name|default:request.user.username }}</span>
-            <span class="workspace-sub">{{ request.user.email|default:request.user.username }}</span>
+            <div class="flex flex-col gap-1">
+              <p class="px-2.5 pb-1 font-label text-label-sm text-light-text-secondary tracking-wide uppercase">Account</p>
+              <a href="{% url 'orders:account' %}" {% if nav_active == 'account' %}aria-current="page"{% endif %} class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'account' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">person_outline</span>
+                <span>My Account</span>
+              </a>
+            </div>
+          </nav>
+        {% endif %}
+      </div>
+
+      <!-- Bottom Profile & Environment Switch -->
+      <div class="p-4 border-t border-light-outline flex flex-col gap-3">
+        {% if is_staff_user %}
+          {% if workspace_mode == 'staff' %}
+            <a href="{% url 'orders:switch_workspace' 'customer' %}" class="flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-subtle border border-light-outline text-light-text-secondary hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">
+              <span>Switch to Customer Portal</span>
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">swap_horiz</span>
+            </a>
+          {% else %}
+            <a href="{% url 'orders:switch_workspace' 'staff' %}" class="flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-subtle border border-light-outline text-light-text-secondary hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">
+              <span>Switch to Staff Workspace</span>
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">swap_horiz</span>
+            </a>
+          {% endif %}
+        {% endif %}
+
+        <div class="flex items-center gap-3 px-2 py-1">
+          <div class="w-8 h-8 rounded-full {% if workspace_mode == 'staff' %}bg-soft-mint text-mint-ink{% else %}bg-peach-blush text-peach-ink{% endif %} flex items-center justify-center font-label text-label-md shrink-0">
+            {{ request.user.first_name|default:request.user.username|slice:":1"|upper }}{{ request.user.last_name|slice:":1"|upper }}
           </div>
-        </a>
+          <div class="min-w-0 flex-1">
+            <p class="font-label text-label-md text-light-on-surface truncate">{{ request.user.get_full_name|default:request.user.username }}</p>
+            <p class="font-body text-label-sm text-light-text-secondary truncate">{% if is_staff_user %}Support Lead · Staff{% else %}{{ request.user.email|default:request.user.username }}{% endif %}</p>
+          </div>
+        </div>
+
         <form method="post" action="{% url 'orders:logout' %}">
           {% csrf_token %}
-          <button type="submit" class="logout-btn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <button type="submit" class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded border border-light-outline text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">logout</span>
             <span>Sign out</span>
           </button>
         </form>
       </div>
     </aside>
 
-    <div class="workspace-main">
-      <main class="sheet">
-        {% if messages %}
-          <div class="flash-stack" role="status" aria-live="polite">
-            {% for message in messages %}
-              <div class="flash {% if 'error' in message.tags %}flash--error{% elif 'info' in message.tags %}flash--info{% endif %}">{{ message }}</div>
-            {% endfor %}
-          </div>
-        {% endif %}
-        {% block content %}{% endblock %}
-      </main>
+    <!-- Main Area -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      {% if messages %}
+        <div class="px-6 pt-5 lg:px-10 max-w-6xl w-full mx-auto flex flex-col gap-2" role="status" aria-live="polite">
+          {% for message in messages %}
+            <div class="px-4 py-2.5 rounded-md font-label text-label-md border {% if 'error' in message.tags %}bg-soft-rose text-rose-ink border-rose-ink/20{% else %}bg-soft-mint text-mint-ink border-mint-ink/15{% endif %}">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% block content %}{% endblock %}
     </div>
   </div>
 
-  <!-- Global Command Search Dialog -->
-  <dialog id="command-search-dialog" class="modal" closedby="any" aria-labelledby="command-search-title">
-    <div class="modal-header">
-      <h1 id="command-search-title" class="modal-title">Search Workspace</h1>
-      <form method="dialog">
-        <button type="submit" class="btn btn--sm" aria-label="Close search">Close</button>
-      </form>
-    </div>
-    <div class="modal-body">
-      <div class="field">
-        <label for="command-search-input">Orders, products, SKUs, or refund tickets</label>
-        <input id="command-search-input" type="search" autofocus autocomplete="off" placeholder="Search your orders, products, or refunds...">
-      </div>
-      <div id="command-search-results" class="empty-state" style="padding: 1rem 0 0;" aria-live="polite">
-        Start typing to search live from PostgreSQL.
-      </div>
-    </div>
-  </dialog>
-
   {% block dialogs %}{% endblock %}
-  <script src="{% static 'orders/app.js' %}" defer></script>
+
+  <script>
+    function toggleMobileSidebar() {
+      const aside = document.getElementById('app-sidebar');
+      aside.classList.toggle('hidden');
+      aside.classList.toggle('fixed');
+      aside.classList.toggle('inset-y-0');
+      aside.classList.toggle('left-0');
+      aside.classList.toggle('z-40');
+      aside.classList.toggle('flex');
+      aside.classList.toggle('w-[248px]');
+    }
+  </script>
+  {% block extra_js %}{% endblock %}
 </body>
 </html>

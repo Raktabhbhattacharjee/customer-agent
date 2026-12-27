@@ -1,176 +1,300 @@
 {% extends "orders/base.html" %}
-{% block title %}Agent Chat{% endblock %}
+
+{% block title %}Agent Chat — SupportDesk Customer Portal{% endblock %}
 
 {% block content %}
-<div class="inbox-shell">
-  <!-- Left: Orders, Refunds & Quick Actions List (img1.jpg) -->
-  <section class="list-pane" aria-label="Orders and quick prompts">
-    <div class="list-pane-head">
-      <div class="pane-title-row">
-        <h1 id="main-content" tabindex="-1" class="pane-title">Agent Chat</h1>
-        <button type="button" id="clear-chat-btn" class="btn btn--sm">Clear</button>
-      </div>
-      <div class="inline-search" style="min-inline-size: 0;">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--ink-muted);" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <label for="chat-filter-input" class="visually-hidden">Filter list</label>
-        <input id="chat-filter-input" type="search" placeholder="Filter orders or products...">
-      </div>
-    </div>
+<main class="flex-1 min-w-0 flex flex-col xl:flex-row">
 
-    <div class="conv-list">
-      <p class="pane-section-label">{% if request.user.is_staff %}Orders{% else %}My Orders{% endif %} ({{ orders_list|length }})</p>
-      {% for o in orders_list %}
-        <button type="button" class="conv-row {% if focused_order and o.order_number == focused_order.order_number %}conv-row--active{% endif %}" data-filter-text="{{ o.order_number }} {{ o.customer_name }} {{ o.customer_email }} {{ o.product.name }}" data-chat-prompt="check {{ o.order_number }}">
-          <span class="avatar avatar--{{ o.avatar_tone }}" aria-hidden="true">{{ o.customer_initials }}</span>
-          <span class="conv-meta">
-            <span class="conv-top">
-              <span class="conv-name">{{ o.customer_name }}</span>
-              {% if o.refund_count > 0 %}<span class="count-pill-dark">{{ o.refund_count }}</span>{% endif %}
-            </span>
-            <span class="conv-sub tabular">{{ o.order_number }} · {{ o.get_status_display }}</span>
+  <!-- Main Conversation Column -->
+  <div class="flex-1 min-w-0 flex flex-col justify-between px-6 py-6 lg:px-8 lg:py-8">
+    <div class="max-w-3xl w-full mx-auto flex flex-col gap-6 flex-1">
+
+      <!-- Conversation Header -->
+      <header class="bg-light-surface border border-light-outline rounded-md px-5 py-4 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-full bg-soft-mint text-mint-ink flex items-center justify-center">
+            <span class="material-symbols-outlined" aria-hidden="true">smart_toy</span>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-headline text-title-md text-light-on-surface">SupportDesk AI Assistant</h1>
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm">
+                <span class="w-1.5 h-1.5 rounded-full bg-mint-ink"></span>
+                <span>Online</span>
+              </span>
+            </div>
+            <p class="font-body text-body-sm text-light-text-secondary">Connected to your orders, account summary, and verified store policies.</p>
+          </div>
+        </div>
+      </header>
+
+      <!-- Conversation Thread -->
+      <div id="chat-thread" class="flex flex-col gap-6">
+
+        <!-- Welcome / Initial Order Card -->
+        <div class="flex flex-col items-start gap-2 max-w-2xl">
+          <div class="bg-light-surface border border-light-outline rounded-lg rounded-bl-sm p-5 flex flex-col gap-4 w-full">
+            <p class="font-body text-body-md text-light-on-surface">
+              Hi {{ user_display }}! I can check your order status, arrival timeline, account summary, refund policy, or cancel an active order.
+            </p>
+            {% if focused_order %}
+              <article class="bg-light-surface-subtle border border-light-outline rounded-md p-4 flex flex-col gap-4">
+                <header class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p class="font-label text-label-md text-light-on-surface tabular-nums">{{ focused_order.order_number }}</p>
+                    <p class="font-body text-body-sm text-light-text-secondary">{{ focused_order.product.name }} · <span class="tabular-nums font-label text-light-on-surface">${{ focused_order.total_amount }}</span></p>
+                  </div>
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm {% if focused_order.status == 'cancelled' %}bg-soft-rose text-rose-ink{% else %}bg-soft-mint text-mint-ink{% endif %}">
+                    {{ focused_order.get_status_display }}
+                  </span>
+                </header>
+                <div class="flex items-center gap-2 text-body-sm text-light-text-secondary">
+                  <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">schedule</span>
+                  <span>{{ focused_order.eta_label }}</span>
+                </div>
+                <footer class="flex flex-wrap items-center gap-2 pt-2 border-t border-light-outline">
+                  <a href="{% url 'orders:order_detail' focused_order.order_number %}" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md hover:bg-light-background transition-colors duration-state-change">Open Full Timeline</a>
+                  {% if focused_order.can_cancel %}
+                    <button type="button" onclick="openCancelModal()" class="px-3 py-1.5 rounded bg-soft-rose text-rose-ink font-label text-label-md hover:opacity-90 transition-opacity duration-state-change">Cancel Order</button>
+                  {% endif %}
+                </footer>
+              </article>
+            {% endif %}
+          </div>
+          <span class="font-body text-label-sm text-light-text-secondary">SupportDesk AI · Ready</span>
+        </div>
+
+        <!-- Typing Indicator -->
+        <div id="typing-indicator" hidden class="flex items-center gap-2 px-4 py-2.5 bg-light-surface border border-light-outline rounded-lg self-start">
+          <span class="font-body text-body-sm text-light-text-secondary">SupportDesk AI is checking your request</span>
+          <span class="flex gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-muted-gray"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-muted-gray"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-muted-gray"></span>
           </span>
-        </button>
-      {% empty %}
-        <div class="empty-state" style="padding: 1rem;">No orders linked to your account yet.</div>
-      {% endfor %}
+        </div>
 
-      {% if refunds_list %}
-        <p class="pane-section-label">Refunds ({{ refunds_list|length }})</p>
-        {% for r in refunds_list %}
-          <button type="button" class="conv-row" data-filter-text="{{ r.request_number }} {{ r.order.order_number }} {{ r.get_reason_display }}" data-chat-prompt="{{ r.request_number }}">
-            <span class="avatar avatar--amber" aria-hidden="true">RF</span>
-            <span class="conv-meta">
-              <span class="conv-name tabular">{{ r.request_number }}</span>
-              <span class="conv-sub">{{ r.get_reason_display }} · {{ r.get_status_display }}</span>
-            </span>
+      </div>
+
+      <!-- Suggested Prompt Chips + Composer -->
+      <div class="pt-4 flex flex-col gap-3 sticky bottom-0 bg-light-background pb-2">
+        <div class="flex flex-wrap items-center gap-2" aria-label="Suggested prompts">
+          <button type="button" onclick="sendPrompt('Track my order')" class="px-3 py-1.5 rounded-full bg-light-surface border border-light-outline text-light-on-surface font-label text-label-md hover:bg-light-surface-subtle transition-colors duration-state-change">Track my order</button>
+          <button type="button" onclick="sendPrompt('Arrival ETA')" class="px-3 py-1.5 rounded-full bg-light-surface border border-light-outline text-light-on-surface font-label text-label-md hover:bg-light-surface-subtle transition-colors duration-state-change">Arrival ETA</button>
+          <button type="button" onclick="sendPrompt('My account')" class="px-3 py-1.5 rounded-full bg-light-surface border border-light-outline text-light-on-surface font-label text-label-md hover:bg-light-surface-subtle transition-colors duration-state-change">My account</button>
+          <button type="button" onclick="sendPrompt('How long does a refund take?')" class="px-3 py-1.5 rounded-full bg-light-surface border border-light-outline text-light-on-surface font-label text-label-md hover:bg-light-surface-subtle transition-colors duration-state-change">Refund policy</button>
+        </div>
+
+        <form id="chat-form" onsubmit="handleSendMessage(event)" class="bg-light-surface border border-light-outline-strong rounded-lg p-2 flex items-center gap-2">
+          {% csrf_token %}
+          <input id="chat-input" type="text" value="{{ request.GET.q|default:'' }}" placeholder="Ask about an order, refund status, or store policy..." class="flex-1 border-0 bg-transparent px-3 py-2 text-body-md text-light-on-surface placeholder:text-muted-gray focus:ring-0 focus:outline-none">
+          <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-state-change shrink-0">
+            <span>Send</span>
+            <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">arrow_upward</span>
           </button>
-        {% endfor %}
-      {% endif %}
-
-      <p class="pane-section-label">Catalog ({{ products_list|length }})</p>
-      {% for p in products_list %}
-        <button type="button" class="conv-row" data-filter-text="{{ p.sku }} {{ p.name }}" data-chat-prompt="{{ p.sku }} stock">
-          <span class="avatar avatar--slate" aria-hidden="true">{{ p.sku|slice:":2" }}</span>
-          <span class="conv-meta">
-            <span class="conv-name">{{ p.name }}</span>
-            <span class="conv-sub tabular">{{ p.sku }} · {{ p.stock_quantity }} in stock</span>
-          </span>
-        </button>
-      {% endfor %}
-    </div>
-  </section>
-
-  <!-- Center: Rich Support Chat Thread (img1.jpg mint/gray bubbles + ticks + action pills) -->
-  <section class="thread-pane" aria-label="Agent conversation">
-    <div class="thread-header">
-      <div style="display: flex; align-items: center; gap: 0.65rem;">
-        <span class="avatar avatar--sm avatar--dark" aria-hidden="true">CA</span>
-        <div>
-          <div style="font-size: 0.92rem; font-weight: 700;">SupportDesk Agent</div>
-          <div style="font-size: 0.75rem; color: var(--ink-muted);">Signed in as {{ user_display }} ({{ request.user.email|default:request.user.username }})</div>
-        </div>
+        </form>
+        <p class="font-body text-label-sm text-light-text-secondary px-1">AI responses use your live order records and approved Customer Visible policy documents.</p>
       </div>
-      <span class="badge badge--approved">Live DB</span>
-    </div>
 
-    <div id="agent-chat-log" class="chat-stream thread-body" role="log" aria-live="polite" aria-relevant="additions">
-      <div class="msg-row msg-row--in">
-        <span class="avatar avatar--sm avatar--mint" aria-hidden="true">CA</span>
-        <div class="msg-col">
-          <div class="bubble bubble--mint">
-            <div class="bubble-head">
-              <span class="bubble-sender">SupportDesk Agent</span>
-              <span class="bubble-time">Now</span>
-            </div>
-            <div>Hi {{ user_display }}! I can tell you what happened to your order, show your arrival timeline, check your account data, or cancel an active order right here.</div>
-            <div class="bubble-links">
-              {% for p in quick_prompts %}
-                <button type="button" class="attachment-pill {% if 'Cancel' in p.label %}attachment-pill--danger{% endif %}" data-chat-prompt="{{ p.prompt }}">{{ p.label }}</button>
-              {% endfor %}
-            </div>
+    </div>
+  </div>
+
+  <!-- Contextual Order Panel on Desktop -->
+  <aside aria-label="Active order context" class="hidden xl:flex xl:w-[340px] xl:shrink-0 bg-light-surface border-l border-light-outline p-6 flex-col gap-6">
+    {% if focused_order %}
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-headline text-title-md text-light-on-surface">Active Order Context</h2>
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm shrink-0 {% if focused_order.status == 'cancelled' %}bg-soft-rose text-rose-ink{% else %}bg-soft-mint text-mint-ink{% endif %}">{{ focused_order.get_status_display }}</span>
+      </div>
+
+      <div class="bg-light-surface-subtle border border-light-outline rounded-md p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-md text-light-on-surface tabular-nums">{{ focused_order.order_number }}</span>
+          <span class="font-label text-label-md text-light-on-surface tabular-nums">${{ focused_order.total_amount }}</span>
+        </div>
+        <p class="font-body text-body-sm text-light-text-secondary">{{ focused_order.product.name }} · Qty {{ focused_order.quantity }}</p>
+        <div class="pt-2 border-t border-light-outline flex flex-col gap-1.5 text-body-sm">
+          <div class="flex justify-between">
+            <span class="text-light-text-secondary">Ordered</span>
+            <span class="text-light-on-surface">{{ focused_order.created_at|date:"M d, Y" }}</span>
           </div>
-          <span class="bubble-caption">Message Received · Ready for your request</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="thread-composer">
-      <form id="agent-chat-form" class="composer-bar">
-        {% csrf_token %}
-        <button type="button" class="icon-btn" style="border: 0; background: transparent; min-inline-size: 30px; min-block-size: 30px;" data-chat-prompt="show my data" aria-label="Show my account data">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-        </button>
-        <button type="button" class="icon-btn" style="border: 0; background: transparent; min-inline-size: 30px; min-block-size: 30px;" data-chat-prompt="when will my order arrive" aria-label="Check order arrival">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
-        </button>
-        <label for="agent-chat-input" class="visually-hidden">Type your message</label>
-        <input id="agent-chat-input" type="text" autocomplete="off" placeholder="Type your message (e.g. 'when will it arrive', 'my data', 'cancel ORD-...') ">
-        <button type="submit" class="send-btn" aria-label="Send message">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
-        </button>
-      </form>
-    </div>
-  </section>
-
-  <!-- Right: Rich img1.jpg Context Panel with tinted tiles, Cancel CTA, and Order Timeline -->
-  <aside id="chat-context-pane" class="context-pane" aria-label="Order context and timeline">
-    {% if focused_ctx %}
-      <div class="context-profile">
-        <span id="ctx-avatar" class="avatar avatar--lg avatar--{{ focused_ctx.tone }}" aria-hidden="true">{{ focused_ctx.initials }}</span>
-        <div style="min-inline-size: 0;">
-          <div id="ctx-title" class="context-name">{{ focused_ctx.title }}</div>
-          <div id="ctx-sub" class="context-sub">{{ focused_ctx.subtitle }}</div>
-        </div>
-      </div>
-
-      <div class="context-action-bar">
-        <a href="{% url 'orders:account' %}" class="icon-btn" aria-label="My account data">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-        </a>
-        <a href="{% url 'orders:refund_inbox' %}" class="icon-btn icon-btn--mint" aria-label="Refunds">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        </a>
-        <a id="ctx-cta" href="{{ focused_ctx.cta_url }}" class="btn btn--primary btn--sm">{{ focused_ctx.cta_label }}</a>
-      </div>
-
-      <div id="ctx-rows" class="tinted-list">
-        {% for row in focused_ctx.rows %}
-          <div class="tinted-row">
-            <span class="tinted-left"><span class="tinted-icon tinted-icon--{{ row.tone }}" aria-hidden="true">●</span>{{ row.label }}</span>
-            <span class="tinted-val">{{ row.value }}</span>
+          <div class="flex justify-between">
+            <span class="text-light-text-secondary">Arrival</span>
+            <span class="text-light-on-surface text-right">{{ focused_order.eta_label }}</span>
           </div>
-        {% endfor %}
+        </div>
       </div>
 
-      <div id="ctx-cancel-wrap">
-        {% if focused_ctx.can_cancel %}
-          <button type="button" class="btn btn--danger-outline btn--sm" style="inline-size: 100%;" data-chat-prompt="cancel {{ focused_ctx.order_number }}">Cancel {{ focused_ctx.order_number }}</button>
+      <div class="flex flex-col gap-2">
+        <p class="font-label text-label-sm text-light-text-secondary uppercase tracking-wide">Permitted Actions</p>
+        <a href="{% url 'orders:order_detail' focused_order.order_number %}" class="w-full px-3.5 py-2 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md text-left flex items-center justify-between hover:bg-light-surface-subtle">
+          <span>Open Full Timeline</span>
+          <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">timeline</span>
+        </a>
+        {% if focused_order.can_cancel %}
+          <button type="button" onclick="openCancelModal()" class="w-full px-3.5 py-2 rounded bg-soft-rose text-rose-ink font-label text-label-md text-left flex items-center justify-between hover:opacity-90">
+            <span>Cancel Order</span>
+            <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">cancel</span>
+          </button>
         {% endif %}
       </div>
-
-      <div>
-        <p class="pane-section-label" style="padding: 0 0 0.5rem;">Order Timeline</p>
-        <div id="ctx-timeline" class="mini-feed">
-          {% for item in focused_ctx.timeline %}
-            <div class="mini-feed-item">
-              <span class="tinted-icon tinted-icon--{{ item.tone }}" aria-hidden="true">•</span>
-              <div>
-                <div class="mini-feed-title">{{ item.title }}</div>
-                <div class="mini-feed-sub">{{ item.sub }}</div>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-      </div>
     {% else %}
-      <div id="ctx-avatar" class="avatar avatar--lg avatar--dark" aria-hidden="true">{{ request.user.username|slice:":1"|upper }}</div>
-      <div id="ctx-title" class="context-name">{{ user_display }}</div>
-      <div id="ctx-sub" class="context-sub">{{ request.user.email|default:request.user.username }}</div>
-      <div id="ctx-rows" class="tinted-list"></div>
-      <div id="ctx-cancel-wrap"></div>
-      <div id="ctx-timeline" class="mini-feed"></div>
-      <a id="ctx-cta" href="{% url 'orders:order_list' %}" class="btn btn--primary btn--sm" style="inline-size: 100%;">Place First Order →</a>
+      <p class="font-body text-body-sm text-light-text-secondary">No active order selected.</p>
     {% endif %}
+
+    <div class="mt-auto pt-4 border-t border-light-outline flex flex-col gap-2">
+      <p class="font-label text-label-sm text-light-text-secondary">Referenced Policy</p>
+      <div class="flex items-center gap-2 text-body-sm text-light-on-surface">
+        <span class="material-symbols-outlined text-light-text-secondary" style="font-size: 16px;" aria-hidden="true">description</span>
+        <span>Refund Policy.pdf (v2.4)</span>
+      </div>
+    </div>
   </aside>
+
+</main>
+{% endblock %}
+
+{% block dialogs %}
+{% if focused_order %}
+<div id="cancel-modal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-light-primary/30 p-4">
+  <div role="dialog" aria-modal="true" aria-labelledby="cancel-title" class="bg-light-surface border border-light-outline rounded-lg max-w-md w-full p-6 flex flex-col gap-4">
+    <div class="flex items-center justify-between">
+      <h3 id="cancel-title" class="font-headline text-title-lg text-light-on-surface">Cancel {{ focused_order.order_number }}?</h3>
+      <button type="button" onclick="document.getElementById('cancel-modal').hidden=true" aria-label="Close dialog">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <p class="font-body text-body-md text-light-text-secondary">Cancelling now will stop fulfillment for your ${{ focused_order.total_amount }} order.</p>
+    <form method="post" action="{% url 'orders:order_cancel' focused_order.order_number %}" class="flex justify-end gap-3 pt-2">
+      {% csrf_token %}
+      <button type="button" onclick="document.getElementById('cancel-modal').hidden=true" class="px-4 py-2 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md">Keep Order</button>
+      <button type="submit" class="px-4 py-2 rounded bg-soft-rose text-rose-ink font-label text-label-md">Confirm Cancellation</button>
+    </form>
+  </div>
 </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const chatApiUrl = "{% url 'orders:chat_api' %}";
+  const csrfToken = document.querySelector('#chat-form [name=csrfmiddlewaretoken]').value;
+
+  function openCancelModal() {
+    const m = document.getElementById('cancel-modal');
+    if (m) m.hidden = false;
+  }
+
+  function escapeHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str ?? '';
+    return d.innerHTML;
+  }
+
+  function sendPrompt(text) {
+    document.getElementById('chat-input').value = '';
+    appendInteraction(text);
+  }
+
+  function handleSendMessage(e) {
+    e.preventDefault();
+    const input = document.getElementById('chat-input');
+    const val = input.value.trim();
+    if (!val) return;
+    input.value = '';
+    appendInteraction(val);
+  }
+
+  async function appendInteraction(text) {
+    const thread = document.getElementById('chat-thread');
+    const typing = document.getElementById('typing-indicator');
+
+    const userBubble = document.createElement('div');
+    userBubble.className = 'flex flex-col items-end gap-1';
+    userBubble.innerHTML = `<div class="bg-light-primary text-light-on-primary rounded-lg rounded-br-sm px-4 py-3 max-w-md"><p class="font-body text-body-md">${escapeHtml(text)}</p></div><span class="font-body text-label-sm text-light-text-secondary">Just now</span>`;
+    thread.insertBefore(userBubble, typing);
+
+    typing.hidden = false;
+    typing.scrollIntoView({ behavior: 'smooth', block: 'end' });
+
+    try {
+      const res = await fetch(chatApiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': csrfToken,
+        },
+        body: JSON.stringify({ message: text }),
+      });
+      const data = await res.json();
+      typing.hidden = true;
+
+      let extraHtml = '';
+      if (data.card && data.card.type === 'order') {
+        const c = data.card;
+        const stepsHtml = (c.steps || []).map(s => {
+          const active = s.state === 'done' || s.state === 'current';
+          return `<div class="flex flex-col gap-1.5"><div class="h-1.5 rounded-full ${active ? 'bg-light-primary' : 'bg-light-surface-muted'}"></div><span class="font-label text-label-sm ${active ? 'text-light-on-surface' : 'text-light-text-secondary'}">${escapeHtml(s.label)}</span></div>`;
+        }).join('');
+        extraHtml += `
+          <article class="bg-light-surface-subtle border border-light-outline rounded-md p-4 flex flex-col gap-4">
+            <header class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p class="font-label text-label-md text-light-on-surface tabular-nums">${escapeHtml(c.order_number)}</p>
+                <p class="font-body text-body-sm text-light-text-secondary">${escapeHtml(c.product)} · <span class="tabular-nums font-label text-light-on-surface">$${escapeHtml(c.total)}</span></p>
+              </div>
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm">${escapeHtml(c.status_label)}</span>
+            </header>
+            <div class="text-body-sm text-light-text-secondary">${escapeHtml(c.eta)}</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${stepsHtml}</div>
+            <footer class="flex flex-wrap items-center gap-2 pt-2 border-t border-light-outline">
+              <a href="${escapeHtml(c.url)}" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md">Open Full Timeline</a>
+            </footer>
+          </article>`;
+      } else if (data.card && data.card.type === 'account') {
+        const statsHtml = (data.card.stats || []).map(st => `
+          <div class="bg-light-surface-subtle border border-light-outline rounded p-3">
+            <p class="font-label text-label-sm text-light-text-secondary">${escapeHtml(st.label)}</p>
+            <p class="font-headline text-title-lg text-light-on-surface tabular-nums mt-1">${escapeHtml(st.value)}</p>
+          </div>`).join('');
+        extraHtml += `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${statsHtml}</div>`;
+      }
+
+      if (data.citation) {
+        extraHtml += `
+          <div class="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded bg-light-surface-subtle border border-light-outline">
+            <span class="material-symbols-outlined text-light-text-secondary" style="font-size: 16px;" aria-hidden="true">description</span>
+            <span class="font-label text-label-sm text-light-text-secondary">${escapeHtml(data.citation)}</span>
+          </div>`;
+      }
+
+      const actionsHtml = (data.actions || []).map(a =>
+        `<button type="button" onclick="sendPrompt('${escapeHtml(a.prompt).replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-full bg-light-surface-subtle border border-light-outline font-label text-label-sm text-light-on-surface hover:bg-light-background">${escapeHtml(a.label)}</button>`
+      ).join('');
+
+      const botBubble = document.createElement('div');
+      botBubble.className = 'flex flex-col items-start gap-2 max-w-2xl';
+      botBubble.innerHTML = `
+        <div class="bg-light-surface border border-light-outline rounded-lg rounded-bl-sm p-5 flex flex-col gap-3 w-full">
+          <p class="font-body text-body-md text-light-on-surface">${escapeHtml(data.reply)}</p>
+          ${extraHtml}
+          ${actionsHtml ? `<div class="flex flex-wrap gap-2 pt-1">${actionsHtml}</div>` : ''}
+        </div>
+        <span class="font-body text-label-sm text-light-text-secondary">SupportDesk AI · Just now</span>`;
+      thread.insertBefore(botBubble, typing);
+      botBubble.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    } catch (err) {
+      typing.hidden = true;
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const inp = document.getElementById('chat-input');
+    if (inp && inp.value.trim()) {
+      const q = inp.value.trim();
+      inp.value = '';
+      appendInteraction(q);
+    }
+  });
+</script>
 {% endblock %}

@@ -1,0 +1,317 @@
+{% extends "orders/base.html" %}
+
+{% block title %}Knowledge Base — SupportDesk Staff Workspace{% endblock %}
+
+{% block content %}
+<main class="flex-1 min-w-0 px-6 py-8 lg:px-10 lg:py-8">
+  <div class="max-w-6xl mx-auto flex flex-col gap-8">
+
+    <!-- Page Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 class="font-headline text-headline-lg text-light-on-surface">Knowledge Base</h1>
+        <p class="font-body text-body-md text-light-text-secondary mt-1">Manage the documents and policies that power SupportDesk's intelligent support assistant.</p>
+      </div>
+      <button type="button" onclick="openUploadModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change self-start sm:self-auto">
+        <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
+        <span>Upload Document</span>
+      </button>
+    </header>
+
+    <!-- Four Summary Cards -->
+    <section aria-label="Knowledge base indexing summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+      <article class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between">
+          <h2 class="font-label text-label-md text-light-text-secondary">Total Documents</h2>
+          <span class="material-symbols-outlined text-light-text-secondary" aria-hidden="true">folder_open</span>
+        </header>
+        <div>
+          <p class="font-headline text-headline-lg text-light-on-surface tabular-nums">{{ total_docs }}</p>
+          <p class="font-body text-body-sm text-light-text-secondary">Stored in knowledge repository</p>
+        </div>
+      </article>
+
+      <article class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between">
+          <h2 class="font-label text-label-md text-light-text-secondary">Indexed</h2>
+          <span class="material-symbols-outlined text-mint-ink" aria-hidden="true">check_circle</span>
+        </header>
+        <div>
+          <p class="font-headline text-headline-lg text-light-on-surface tabular-nums">{{ indexed_count }}</p>
+          <p class="font-body text-body-sm text-light-text-secondary">Active for RAG retrieval</p>
+        </div>
+      </article>
+
+      <article class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between">
+          <h2 class="font-label text-label-md text-light-text-secondary">Processing</h2>
+          <span class="material-symbols-outlined text-peach-ink" aria-hidden="true">sync</span>
+        </header>
+        <div>
+          <p class="font-headline text-headline-lg text-light-on-surface tabular-nums">{{ processing_count }}</p>
+          <p class="font-body text-body-sm text-light-text-secondary">Chunking &amp; embedding</p>
+        </div>
+      </article>
+
+      <article class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between">
+          <h2 class="font-label text-label-md text-light-text-secondary">Failed</h2>
+          <span class="material-symbols-outlined text-rose-ink" aria-hidden="true">error_outline</span>
+        </header>
+        <div>
+          <p class="font-headline text-headline-lg text-light-on-surface tabular-nums">{{ failed_count }}</p>
+          <p class="font-body text-body-sm text-light-text-secondary">Requires reprocess</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Search & Filter Bar + Document Table -->
+    <section class="bg-light-surface border border-light-outline rounded-md overflow-hidden flex flex-col">
+      <div class="p-4 border-b border-light-outline flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="relative flex-1 max-w-md flex items-center">
+          <span class="material-symbols-outlined text-muted-gray absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+          <input id="kb-search" type="search" oninput="filterDocuments()" placeholder="Search documents by title or filename..." class="w-full pl-10 pr-3 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface placeholder:text-muted-gray focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <select id="filter-category" onchange="filterDocuments()" aria-label="Filter by category" class="px-3 py-2 rounded bg-light-surface border border-light-outline-strong font-label text-label-sm text-light-on-surface focus:border-light-primary focus:outline-none">
+            <option value="all">All Categories</option>
+            {% for key, label in category_choices %}
+              <option value="{{ label }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+          <select id="filter-visibility" onchange="filterDocuments()" aria-label="Filter by visibility" class="px-3 py-2 rounded bg-light-surface border border-light-outline-strong font-label text-label-sm text-light-on-surface focus:border-light-primary focus:outline-none">
+            <option value="all">All Visibility</option>
+            {% for key, label in visibility_choices %}
+              <option value="{{ label }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+          <select id="filter-status" onchange="filterDocuments()" aria-label="Filter by status" class="px-3 py-2 rounded bg-light-surface border border-light-outline-strong font-label text-label-sm text-light-on-surface focus:border-light-primary focus:outline-none">
+            <option value="all">All Statuses</option>
+            {% for key, label in status_choices %}
+              <option value="{{ label }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-light-surface-subtle border-b border-light-outline">
+            <tr>
+              <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Document</th>
+              <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Category</th>
+              <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Visibility</th>
+              <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Uploaded By</th>
+              <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Last Updated</th>
+              <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Status</th>
+              <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="kb-table-body" class="divide-y divide-light-outline">
+            {% for doc in documents %}
+              <tr class="doc-row hover:bg-light-surface-subtle transition-colors duration-state-change"
+                  data-name="{{ doc.title|lower }} {{ doc.filename|lower }}"
+                  data-category="{{ doc.get_category_display }}"
+                  data-visibility="{{ doc.get_visibility_display }}"
+                  data-status="{{ doc.get_status_display }}">
+                <td class="px-5 py-3.5">
+                  <button type="button"
+                          onclick="openDocDetails(this)"
+                          data-title="{{ doc.title }}"
+                          data-meta="Version {{ doc.version }} · Uploaded by {{ doc.uploaded_by.get_full_name|default:doc.uploaded_by.username|default:'Staff' }}"
+                          data-size="{{ doc.file_size_label }}"
+                          data-chunks="{{ doc.chunk_count }} chunks indexed"
+                          data-preview="{{ doc.content_preview }}"
+                          data-action-url="{% url 'orders:knowledge_doc_action' doc.pk %}"
+                          class="flex items-center gap-2.5 text-left font-label text-label-md text-light-on-surface hover:underline">
+                    <span class="material-symbols-outlined text-light-text-secondary" aria-hidden="true">
+                      {% if doc.visibility == 'staff_only' %}lock{% else %}description{% endif %}
+                    </span>
+                    <span>{{ doc.title }}</span>
+                  </button>
+                </td>
+                <td class="px-5 py-3.5 font-body text-body-sm text-light-on-surface">{{ doc.get_category_display }}</td>
+                <td class="px-5 py-3.5">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap {% if doc.visibility == 'customer_visible' %}bg-soft-mint text-mint-ink{% else %}bg-light-surface-subtle border border-light-outline text-light-on-surface{% endif %}">
+                    {{ doc.get_visibility_display }}
+                  </span>
+                </td>
+                <td class="px-5 py-3.5 font-body text-body-sm text-light-text-secondary">{{ doc.uploaded_by.get_full_name|default:doc.uploaded_by.username|default:"Staff" }}</td>
+                <td class="px-5 py-3.5 font-body text-body-sm text-light-text-secondary">{{ doc.updated_at|date:"M d, Y" }}</td>
+                <td class="px-5 py-3.5">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap {% if doc.status == 'indexed' %}bg-soft-mint text-mint-ink{% elif doc.status == 'processing' %}bg-peach-blush text-peach-ink{% elif doc.status == 'failed' %}bg-soft-rose text-rose-ink{% else %}bg-light-surface-subtle border border-light-outline text-light-text-secondary{% endif %}">
+                    {{ doc.get_status_display }}
+                  </span>
+                </td>
+                <td class="px-5 py-3.5 text-right">
+                  <button type="button"
+                          onclick="openDocDetails(this)"
+                          data-title="{{ doc.title }}"
+                          data-meta="Version {{ doc.version }} · Uploaded by {{ doc.uploaded_by.get_full_name|default:doc.uploaded_by.username|default:'Staff' }}"
+                          data-size="{{ doc.file_size_label }}"
+                          data-chunks="{{ doc.chunk_count }} chunks indexed"
+                          data-preview="{{ doc.content_preview }}"
+                          data-action-url="{% url 'orders:knowledge_doc_action' doc.pk %}"
+                          class="font-label text-label-md text-light-on-surface hover:underline">Inspect</button>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="7" class="px-5 py-8 text-center font-body text-body-md text-light-text-secondary">No knowledge documents yet. Click "Upload Document" to add one.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-light-outline flex items-center justify-between text-body-sm text-light-text-secondary">
+        <span>Showing {{ total_docs }} document{{ total_docs|pluralize }}</span>
+      </div>
+    </section>
+
+  </div>
+</main>
+{% endblock %}
+
+{% block dialogs %}
+<!-- Document Upload Modal -->
+<div id="upload-modal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-light-primary/30 p-4">
+  <div role="dialog" aria-modal="true" aria-labelledby="upload-modal-title" class="bg-light-surface border border-light-outline shadow-lg rounded-lg max-w-lg w-full p-6 flex flex-col gap-5">
+    <div class="flex items-center justify-between">
+      <h2 id="upload-modal-title" class="font-headline text-title-lg text-light-on-surface">Upload Knowledge Document</h2>
+      <button type="button" onclick="closeUploadModal()" aria-label="Close modal">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <form method="post" action="{% url 'orders:knowledge_doc_upload' %}" enctype="multipart/form-data" class="flex flex-col gap-4">
+      {% csrf_token %}
+      <label class="border-2 border-dashed border-light-outline-strong rounded-md p-5 flex flex-col items-center text-center gap-2 bg-light-surface-subtle cursor-pointer hover:bg-light-background">
+        <span class="material-symbols-outlined text-light-text-secondary" style="font-size: 28px;" aria-hidden="true">cloud_upload</span>
+        <span class="font-label text-label-md text-light-on-surface">Choose a file (optional for metadata-only entry)</span>
+        <span class="font-body text-body-sm text-light-text-secondary">Supported formats: PDF, DOCX, TXT</span>
+        <input type="file" name="file" accept=".pdf,.docx,.txt" class="text-body-sm mt-1">
+      </label>
+
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-light-on-surface">Document title</span>
+        <input name="title" type="text" required placeholder="e.g., Holiday Return Policy 2026.pdf" class="px-3.5 py-2 rounded bg-light-surface border border-light-outline-strong text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+      </label>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface">Category</span>
+          <select name="category" class="px-3 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface">
+            {% for key, label in category_choices %}
+              <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface">Visibility</span>
+          <select name="visibility" class="px-3 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface">
+            {% for key, label in visibility_choices %}
+              <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-light-on-surface">Extracted Policy Summary / Content Preview</span>
+        <textarea name="content_preview" rows="3" placeholder="Brief summary used in the preview drawer and cited by Agent Chat..." class="px-3.5 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface"></textarea>
+      </label>
+
+      <div class="flex justify-end gap-3 pt-2">
+        <button type="button" onclick="closeUploadModal()" class="px-4 py-2 rounded bg-light-surface border border-light-outline-strong font-label text-label-md text-light-on-surface">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md">Upload</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Document Details Drawer -->
+<div id="doc-drawer" hidden class="fixed inset-0 z-50 flex justify-end bg-light-primary/30">
+  <div role="dialog" aria-modal="true" aria-labelledby="drawer-title" class="bg-light-surface border-l border-light-outline shadow-lg w-full max-w-lg min-h-screen p-6 flex flex-col justify-between gap-6 overflow-y-auto">
+    <div class="flex flex-col gap-5">
+      <header class="flex items-start justify-between gap-3 pb-4 border-b border-light-outline">
+        <div>
+          <h2 id="drawer-title" class="font-headline text-title-lg text-light-on-surface"></h2>
+          <p id="drawer-meta" class="font-body text-body-sm text-light-text-secondary mt-0.5"></p>
+        </div>
+        <button type="button" onclick="document.getElementById('doc-drawer').hidden=true" aria-label="Close document details" class="w-8 h-8 rounded flex items-center justify-center text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </header>
+
+      <div class="grid grid-cols-2 gap-3 text-body-sm">
+        <div class="bg-light-surface-subtle border border-light-outline rounded p-3.5">
+          <p class="font-label text-label-sm text-light-text-secondary">Document Storage</p>
+          <p id="drawer-size" class="font-label text-label-md text-light-on-surface mt-0.5"></p>
+        </div>
+        <div class="bg-light-surface-subtle border border-light-outline rounded p-3.5">
+          <p class="font-label text-label-sm text-light-text-secondary">Indexed Knowledge</p>
+          <p id="drawer-chunks" class="font-label text-label-md text-mint-ink mt-0.5"></p>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <h3 class="font-headline text-title-md text-light-on-surface">Extracted Content Preview</h3>
+        <div id="drawer-preview" class="bg-light-surface-subtle border border-light-outline rounded p-4 font-body text-body-sm text-light-on-surface"></div>
+      </div>
+    </div>
+
+    <footer class="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-light-outline">
+      <div class="flex flex-wrap gap-2">
+        <form id="drawer-reprocess-form" method="post" action="">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="reprocess">
+          <button type="submit" class="px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90">Reprocess &amp; Index</button>
+        </form>
+        <form id="drawer-archive-form" method="post" action="">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="archive">
+          <button type="submit" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong font-label text-label-md text-light-on-surface hover:bg-light-surface-subtle">Archive</button>
+        </form>
+      </div>
+      <form id="drawer-delete-form" method="post" action="">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="delete">
+        <button type="submit" class="px-3 py-1.5 rounded bg-soft-rose text-rose-ink font-label text-label-md hover:opacity-90">Delete</button>
+      </form>
+    </footer>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function filterDocuments() {
+    const q = document.getElementById('kb-search').value.toLowerCase();
+    const cat = document.getElementById('filter-category').value;
+    const vis = document.getElementById('filter-visibility').value;
+    const st = document.getElementById('filter-status').value;
+    document.querySelectorAll('.doc-row').forEach(row => {
+      const matchQ = !q || row.dataset.name.includes(q);
+      const matchCat = cat === 'all' || row.dataset.category === cat;
+      const matchVis = vis === 'all' || row.dataset.visibility === vis;
+      const matchSt = st === 'all' || row.dataset.status === st;
+      row.hidden = !(matchQ && matchCat && matchVis && matchSt);
+    });
+  }
+  function openUploadModal() { document.getElementById('upload-modal').hidden = false; }
+  function closeUploadModal() { document.getElementById('upload-modal').hidden = true; }
+  function openDocDetails(btn) {
+    document.getElementById('drawer-title').textContent = btn.dataset.title;
+    document.getElementById('drawer-meta').textContent = btn.dataset.meta;
+    document.getElementById('drawer-size').textContent = btn.dataset.size;
+    document.getElementById('drawer-chunks').textContent = btn.dataset.chunks;
+    document.getElementById('drawer-preview').textContent = btn.dataset.preview || 'No preview text available.';
+    const url = btn.dataset.actionUrl;
+    document.getElementById('drawer-reprocess-form').action = url;
+    document.getElementById('drawer-archive-form').action = url;
+    document.getElementById('drawer-delete-form').action = url;
+    document.getElementById('doc-drawer').hidden = false;
+  }
+</script>
+{% endblock %}
