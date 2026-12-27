@@ -1,3 +1,305 @@
 {% extends "orders/base.html" %}
 {% block title %}Refunds | SupportDesk{% endblock %}
-{% block content %}{% endblock %}
+
+{% block content %}
+<main class="flex-1 min-w-0 px-6 py-8 lg:px-10 lg:py-8">
+  <div class="{% if workspace_mode == 'staff' %}max-w-6xl{% else %}max-w-5xl{% endif %} mx-auto flex flex-col {% if workspace_mode == 'staff' %}gap-6{% else %}gap-8{% endif %}">
+
+    {% if workspace_mode == 'staff' %}
+      <!-- Staff Refund Management Inbox (from Stitch: Refund Management Inbox) -->
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface">Refund Management</h1>
+          <p class="font-body text-body-md text-light-text-secondary mt-1">Review customer refund requests, inspect linked orders, and record internal resolution notes.</p>
+        </div>
+        <span class="px-3 py-1.5 rounded bg-light-surface border border-light-outline font-label text-label-md text-light-on-surface tabular-nums self-start sm:self-auto">{{ awaiting_review_count }} awaiting review</span>
+      </header>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left Column: Queue -->
+        <section aria-label="Refund request queue" class="lg:col-span-5 bg-light-surface border border-light-outline rounded-md overflow-hidden flex flex-col">
+          <div class="p-4 border-b border-light-outline flex flex-col gap-3">
+            <form method="get" action="{% url 'orders:refund_inbox' %}" class="relative flex items-center">
+              {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+              <span class="material-symbols-outlined text-muted-gray absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+              <input name="q" type="search" value="{{ query }}" placeholder="Search by customer or REF ID..." class="w-full pl-10 pr-3 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface placeholder:text-muted-gray focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+            </form>
+            <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Refund status filters">
+              <a href="{% url 'orders:refund_inbox' %}{% if query %}?q={{ query }}{% endif %}" class="px-2.5 py-1 rounded-full font-label text-label-sm {% if not status_filter %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">All</a>
+              <a href="{% url 'orders:refund_inbox' %}?status=pending{% if query %}&q={{ query }}{% endif %}" class="px-2.5 py-1 rounded-full font-label text-label-sm {% if status_filter == 'pending' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Awaiting Review</a>
+              <a href="{% url 'orders:refund_inbox' %}?status=approved{% if query %}&q={{ query }}{% endif %}" class="px-2.5 py-1 rounded-full font-label text-label-sm {% if status_filter == 'approved' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Approved</a>
+              <a href="{% url 'orders:refund_inbox' %}?status=processed{% if query %}&q={{ query }}{% endif %}" class="px-2.5 py-1 rounded-full font-label text-label-sm {% if status_filter == 'processed' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Processed</a>
+            </div>
+          </div>
+
+          <div class="divide-y divide-light-outline">
+            {% for ticket in tickets %}
+              <a href="{% url 'orders:refund_inbox' %}?ticket={{ ticket.request_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if query %}&q={{ query }}{% endif %}" class="block w-full text-left p-4 {% if active_ticket and ticket.request_number == active_ticket.request_number %}bg-light-surface-subtle{% else %}bg-light-surface hover:bg-light-surface-subtle{% endif %} transition-colors duration-state-change">
+                <div class="flex flex-col gap-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-label text-label-md text-light-on-surface tabular-nums">{{ ticket.request_number }}</span>
+                    {% if ticket.status == 'approved' or ticket.status == 'processed' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm">{{ ticket.get_status_display }}</span>
+                    {% elif ticket.status == 'rejected' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-rose text-rose-ink font-label text-label-sm">{{ ticket.get_status_display }}</span>
+                    {% else %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm">{{ ticket.get_status_display }}</span>
+                    {% endif %}
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-body text-body-md text-light-on-surface">{{ ticket.order.customer_name }}</span>
+                    <span class="font-label text-label-md text-light-on-surface tabular-nums">${{ ticket.refund_amount }}</span>
+                  </div>
+                  <p class="font-body text-body-sm text-light-text-secondary">{{ ticket.order.order_number }} · {{ ticket.order.product.name }}</p>
+                </div>
+              </a>
+            {% empty %}
+              <div class="p-8 text-center font-body text-body-sm text-light-text-secondary">No refund requests match your filter.</div>
+            {% endfor %}
+          </div>
+        </section>
+
+        <!-- Right Column: Selected Refund Details -->
+        <section aria-label="Selected refund details" class="lg:col-span-7 bg-light-surface border border-light-outline rounded-md p-6 flex flex-col gap-6">
+          {% if active_ticket %}
+            <header class="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-light-outline">
+              <div>
+                <div class="flex items-center gap-3">
+                  <h2 class="font-headline text-headline-md text-light-on-surface tabular-nums">{{ active_ticket.request_number }}</h2>
+                  {% if active_ticket.status == 'approved' or active_ticket.status == 'processed' %}
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm">{{ active_ticket.get_status_display }}</span>
+                  {% elif active_ticket.status == 'rejected' %}
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-rose text-rose-ink font-label text-label-sm">{{ active_ticket.get_status_display }}</span>
+                  {% else %}
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm">{{ active_ticket.get_status_display }}</span>
+                  {% endif %}
+                </div>
+                <p class="font-body text-body-sm text-light-text-secondary mt-1">Submitted {{ active_ticket.created_at|date:"M j, Y" }} by {{ active_ticket.order.customer_name }} ({{ active_ticket.order.customer_email }})</p>
+              </div>
+              <div class="text-right">
+                <p class="font-label text-label-sm text-light-text-secondary">Refund Amount</p>
+                <p class="font-headline text-headline-md text-light-on-surface tabular-nums">${{ active_ticket.refund_amount }}</p>
+              </div>
+            </header>
+
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-light-text-secondary" style="font-size: 18px;" aria-hidden="true">chat_bubble_outline</span>
+                <h3 class="font-headline text-title-md text-light-on-surface">Customer Message</h3>
+              </div>
+              <div class="bg-light-surface-subtle border border-light-outline rounded-md p-4">
+                <p class="font-body text-body-md text-light-on-surface">{{ active_ticket.details|default:"No customer details provided." }}</p>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <h3 class="font-headline text-title-md text-light-on-surface">Linked Order Summary</h3>
+              <div class="border border-light-outline rounded-md p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div>
+                  <p class="font-label text-label-sm text-light-text-secondary">Order ID</p>
+                  <a href="{% url 'orders:order_detail' active_ticket.order.order_number %}" class="font-label text-label-md text-light-on-surface tabular-nums hover:underline mt-0.5 block">{{ active_ticket.order.order_number }}</a>
+                </div>
+                <div>
+                  <p class="font-label text-label-sm text-light-text-secondary">Product</p>
+                  <p class="font-body text-body-sm text-light-on-surface mt-0.5">{{ active_ticket.order.product.name }}</p>
+                </div>
+                <div>
+                  <p class="font-label text-label-sm text-light-text-secondary">Order Date</p>
+                  <p class="font-body text-body-sm text-light-on-surface mt-0.5">{{ active_ticket.order.created_at|date:"M j, Y" }}</p>
+                </div>
+                <div>
+                  <p class="font-label text-label-sm text-light-text-secondary">Reason</p>
+                  <p class="font-body text-body-sm text-light-on-surface mt-0.5">{{ active_ticket.get_reason_display }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Internal Agent Notes (Staff Only) -->
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-peach-ink" style="font-size: 18px;" aria-hidden="true">lock</span>
+                  <h3 class="font-headline text-title-md text-light-on-surface">Internal Agent Notes</h3>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full bg-light-surface-subtle border border-light-outline font-label text-label-sm text-light-text-secondary shrink-0">Staff Only</span>
+              </div>
+              <div class="bg-peach-blush/40 border border-light-outline rounded-md p-4 flex flex-col gap-3">
+                <p class="font-body text-body-sm text-light-on-surface">{{ active_ticket.agent_notes|default:"No internal notes recorded yet." }}</p>
+                <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}" class="flex gap-2">
+                  {% csrf_token %}
+                  <input name="agent_notes" type="text" placeholder="Add or update an internal note..." class="flex-1 px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface placeholder:text-muted-gray focus:border-light-primary focus:outline-none">
+                  <button type="submit" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong font-label text-label-sm text-light-on-surface hover:bg-light-surface-subtle">Save Note</button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Resolution Action Bar -->
+            <footer class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-light-outline">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="status" value="approved">
+                  <button type="submit" class="px-4 py-2 rounded bg-soft-mint text-mint-ink font-label text-label-lg hover:opacity-90">Approve</button>
+                </form>
+                <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="status" value="processed">
+                  <button type="submit" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90">Mark Processed</button>
+                </form>
+              </div>
+              <form method="post" action="{% url 'orders:refund_update' active_ticket.request_number %}">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="rejected">
+                <button type="submit" class="px-4 py-2 rounded bg-soft-rose text-rose-ink font-label text-label-lg hover:opacity-90">Reject</button>
+              </form>
+            </footer>
+          {% else %}
+            <div class="py-16 text-center font-body text-body-md text-light-text-secondary">Select a refund request from the queue to inspect details.</div>
+          {% endif %}
+        </section>
+      </div>
+
+    {% else %}
+      <!-- Customer Refunds (from Stitch: Customer Refunds) -->
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface">Refunds</h1>
+          <p class="font-body text-body-md text-light-text-secondary mt-1">View your refund history, track review status, or submit a new request for an eligible order.</p>
+        </div>
+        <button type="button" onclick="document.getElementById('request-refund-modal').hidden=false" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change self-start sm:self-auto">
+          <span class="material-symbols-outlined" aria-hidden="true">assignment_return</span>
+          <span>Request a Refund</span>
+        </button>
+      </header>
+
+      <!-- Refund Summary KPIs -->
+      <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+        <article class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-2">
+          <header class="flex items-center justify-between">
+            <h2 class="font-label text-label-md text-light-text-secondary">Active Requests</h2>
+            <span class="material-symbols-outlined text-peach-ink" aria-hidden="true">hourglass_top</span>
+          </header>
+          <div>
+            <p class="font-headline text-headline-lg text-light-on-surface tabular-nums">{{ awaiting_review_count }}</p>
+            <p class="font-body text-body-sm text-light-text-secondary">Awaiting support review</p>
+          </div>
+        </article>
+
+        <article class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-2">
+          <header class="flex items-center justify-between">
+            <h2 class="font-label text-label-md text-light-text-secondary">Refunded to Date</h2>
+            <span class="material-symbols-outlined text-mint-ink" aria-hidden="true">check_circle</span>
+          </header>
+          <div>
+            <p class="font-headline text-headline-lg text-light-on-surface tabular-nums">${{ refunded_to_date }}</p>
+            <p class="font-body text-body-sm text-light-text-secondary">{{ completed_refund_count }} approved / completed</p>
+          </div>
+        </article>
+
+        <article class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-2">
+          <header class="flex items-center justify-between">
+            <h2 class="font-label text-label-md text-light-text-secondary">Processing Window</h2>
+            <span class="material-symbols-outlined text-light-text-secondary" aria-hidden="true">schedule</span>
+          </header>
+          <div>
+            <p class="font-headline text-headline-lg text-light-on-surface">3–5 days</p>
+            <p class="font-body text-body-sm text-light-text-secondary">After approval to original card</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- Refund Request Table -->
+      <section class="bg-light-surface border border-light-outline rounded-md overflow-hidden">
+        <div class="px-5 py-4 border-b border-light-outline flex items-center justify-between">
+          <h2 class="font-headline text-title-md text-light-on-surface">Refund History</h2>
+          <span class="font-body text-body-sm text-light-text-secondary">{{ total_refunds }} request(s)</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-light-surface-subtle border-b border-light-outline">
+              <tr>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Request Number</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Associated Order</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Submission Date</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Status</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Refund Amount</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline">
+              {% for ticket in tickets %}
+                <tr class="hover:bg-light-surface-subtle transition-colors duration-state-change">
+                  <td class="px-5 py-4 font-label text-label-md text-light-on-surface tabular-nums">{{ ticket.request_number }}</td>
+                  <td class="px-5 py-4 font-body text-body-md text-light-on-surface"><span class="tabular-nums font-label">{{ ticket.order.order_number }}</span> · {{ ticket.order.product.name }}</td>
+                  <td class="px-5 py-4 font-body text-body-sm text-light-text-secondary">{{ ticket.created_at|date:"M j, Y" }}</td>
+                  <td class="px-5 py-4">
+                    {% if ticket.status == 'processed' or ticket.status == 'approved' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm whitespace-nowrap">{{ ticket.get_status_display }}</span>
+                    {% elif ticket.status == 'rejected' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-rose text-rose-ink font-label text-label-sm whitespace-nowrap">{{ ticket.get_status_display }}</span>
+                    {% else %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm whitespace-nowrap">{{ ticket.get_status_display }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="px-5 py-4 font-body text-body-md text-light-on-surface text-right tabular-nums">${{ ticket.refund_amount }}</td>
+                  <td class="px-5 py-4 text-right"><a href="{% url 'orders:order_detail' ticket.order.order_number %}" class="font-label text-label-md text-light-on-surface hover:underline whitespace-nowrap">View order</a></td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="px-5 py-10 text-center font-body text-body-md text-light-text-secondary">No refund requests submitted yet.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% endif %}
+
+  </div>
+</main>
+{% endblock %}
+
+{% block dialogs %}
+<div id="request-refund-modal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-dark-charcoal/40 p-4">
+  <div role="dialog" aria-modal="true" aria-labelledby="req-refund-title" class="w-full max-w-md bg-light-surface border border-light-outline rounded-lg p-6 flex flex-col gap-4">
+    <div class="flex items-center justify-between">
+      <h2 id="req-refund-title" class="font-headline text-title-lg text-light-on-surface">Request a Refund</h2>
+      <button type="button" onclick="document.getElementById('request-refund-modal').hidden=true" class="text-light-text-secondary hover:text-light-on-surface" aria-label="Close"><span class="material-symbols-outlined">close</span></button>
+    </div>
+    <form method="post" action="{% url 'orders:refund_create' %}" class="flex flex-col gap-4">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'orders:refund_inbox' %}">
+      <div class="flex flex-col gap-1.5">
+        <label for="cust-ref-order" class="font-label text-label-sm text-light-text-secondary">Order</label>
+        <select id="cust-ref-order" name="order" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+          {% for o in orders %}
+            <option value="{{ o.pk }}">{{ o.order_number }} — {{ o.product.name }} (${{ o.total_amount }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label for="cust-ref-reason" class="font-label text-label-sm text-light-text-secondary">Reason</label>
+          <select id="cust-ref-reason" name="reason" class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+            {% for value, label in reason_choices %}
+              <option value="{{ value }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="cust-ref-amount" class="font-label text-label-sm text-light-text-secondary">Amount (optional)</label>
+          <input id="cust-ref-amount" name="refund_amount" type="number" step="0.01" min="0.01" placeholder="Full total" class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label for="cust-ref-details" class="font-label text-label-sm text-light-text-secondary">Details</label>
+        <textarea id="cust-ref-details" name="details" rows="3" placeholder="Explain what happened..." class="rounded bg-light-surface border border-light-outline-strong text-body-sm"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="document.getElementById('request-refund-modal').hidden=true" class="px-4 py-2 rounded border border-light-outline-strong font-label text-label-md">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md">Submit Request</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

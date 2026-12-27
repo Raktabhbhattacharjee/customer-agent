@@ -1,3 +1,260 @@
 {% extends "orders/base.html" %}
 {% block title %}Products | SupportDesk{% endblock %}
-{% block content %}{% endblock %}
+
+{% block content %}
+<main class="flex-1 min-w-0 px-6 py-8 lg:px-10 lg:py-8">
+  <div class="{% if workspace_mode == 'staff' %}max-w-6xl{% else %}max-w-5xl{% endif %} mx-auto flex flex-col {% if workspace_mode == 'staff' %}gap-6{% else %}gap-8{% endif %}">
+
+    {% if workspace_mode == 'staff' %}
+      <!-- Staff Product Management (from Stitch: Product Management) -->
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface">Product Management</h1>
+          <p class="font-body text-body-md text-light-text-secondary mt-1">Manage catalog SKUs, inventory availability, and pricing referenced by SupportDesk.</p>
+        </div>
+        <button type="button" onclick="document.getElementById('add-product-modal').hidden=false" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change self-start sm:self-auto">
+          <span class="material-symbols-outlined" aria-hidden="true">add</span>
+          <span>Add Product</span>
+        </button>
+      </header>
+
+      <section class="bg-light-surface border border-light-outline rounded-md overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-light-outline flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <form method="get" action="{% url 'orders:product_list' %}" class="relative flex-1 max-w-md flex items-center">
+            <span class="material-symbols-outlined text-muted-gray absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+            <input name="q" type="search" value="{{ query }}" placeholder="Search by product name or SKU..." class="w-full pl-10 pr-3 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface placeholder:text-muted-gray focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+          </form>
+          <select id="stock-filter" onchange="filterStaffStock()" aria-label="Filter by stock status" class="px-3 py-2 rounded bg-light-surface border border-light-outline-strong font-label text-label-sm text-light-on-surface focus:border-light-primary focus:outline-none">
+            <option value="all">All Stock Levels</option>
+            <option value="in">In Stock</option>
+            <option value="low">Low Stock</option>
+            <option value="out">Out of Stock</option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-light-surface-subtle border-b border-light-outline">
+              <tr>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Product</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">SKU</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Orders</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Stock</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Price</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline">
+              {% for product in products %}
+                <tr class="staff-prod-row hover:bg-light-surface-subtle transition-colors duration-state-change" data-stock="{% if product.stock_quantity == 0 %}out{% elif product.stock_quantity <= 15 %}low{% else %}in{% endif %}">
+                  <td class="px-5 py-3.5 font-label text-label-md text-light-on-surface">{{ product.name }}</td>
+                  <td class="px-5 py-3.5 font-body text-body-sm text-light-text-secondary tabular-nums">{{ product.sku }}</td>
+                  <td class="px-5 py-3.5 font-body text-body-sm text-light-on-surface tabular-nums">{{ product.order_count }}</td>
+                  <td class="px-5 py-3.5">
+                    {% if product.stock_quantity == 0 %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-rose text-rose-ink font-label text-label-sm whitespace-nowrap">Out of Stock</span>
+                    {% elif product.stock_quantity <= 15 %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm whitespace-nowrap">Low Stock ({{ product.stock_quantity }})</span>
+                    {% else %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm whitespace-nowrap">In Stock ({{ product.stock_quantity }})</span>
+                    {% endif %}
+                  </td>
+                  <td class="px-5 py-3.5 font-body text-body-md text-light-on-surface text-right tabular-nums">${{ product.price }}</td>
+                  <td class="px-5 py-3.5 text-right">
+                    <button type="button"
+                      onclick="openEditProduct('{{ product.pk }}', '{{ product.name|escapejs }}', '{{ product.price }}', '{{ product.stock_quantity }}', '{{ product.description|escapejs }}')"
+                      class="font-label text-label-md text-light-on-surface hover:underline">Edit</button>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="px-5 py-10 text-center font-body text-body-md text-light-text-secondary">No products found.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    {% else %}
+      <!-- Customer Products (from Stitch: Customer Products) -->
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface">Products</h1>
+          <p class="font-body text-body-md text-light-text-secondary mt-1">Browse available catalog items and place a direct replacement or new order.</p>
+        </div>
+        <form method="get" action="{% url 'orders:product_list' %}" class="relative w-full sm:w-72 flex items-center">
+          <span class="material-symbols-outlined text-muted-gray absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+          <input name="q" type="search" value="{{ query }}" placeholder="Search by product name or SKU..." class="w-full pl-10 pr-3 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface placeholder:text-muted-gray focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+        </form>
+      </header>
+
+      <section aria-label="Product catalog" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+        {% for product in products %}
+          <article class="h-full bg-light-surface border border-light-outline rounded-md p-5 flex flex-col justify-between gap-4">
+            <div class="flex flex-col gap-2.5">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="font-label text-label-sm text-light-text-secondary tabular-nums">{{ product.sku }}</p>
+                  <h2 class="font-headline text-title-md text-light-on-surface mt-1">{{ product.name }}</h2>
+                </div>
+                <span class="font-label text-label-lg text-light-on-surface tabular-nums shrink-0">${{ product.price }}</span>
+              </div>
+              <p class="font-body text-body-sm text-light-text-secondary">{{ product.description|default:"Available for direct order from SupportDesk." }}</p>
+            </div>
+            <footer class="flex items-center justify-between gap-2 pt-3 border-t border-light-outline">
+              {% if product.stock_quantity == 0 %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-rose text-rose-ink font-label text-label-sm">Out of Stock</span>
+                <button type="button" disabled class="px-3.5 py-1.5 rounded bg-light-surface-muted text-light-on-surface-muted font-label text-label-md cursor-not-allowed">Unavailable</button>
+              {% elif product.stock_quantity <= 15 %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm">Low Stock ({{ product.stock_quantity }})</span>
+                <button type="button" onclick="openPlaceOrder('{{ product.pk }}', '{{ product.name|escapejs }}', '${{ product.price }}')" class="px-3.5 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90">Place Order</button>
+              {% else %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm">In Stock ({{ product.stock_quantity }})</span>
+                <button type="button" onclick="openPlaceOrder('{{ product.pk }}', '{{ product.name|escapejs }}', '${{ product.price }}')" class="px-3.5 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90">Place Order</button>
+              {% endif %}
+            </footer>
+          </article>
+        {% empty %}
+          <div class="col-span-full bg-light-surface border border-light-outline rounded-md p-10 text-center font-body text-body-md text-light-text-secondary">
+            No products found{% if query %} matching "{{ query }}"{% endif %}.
+          </div>
+        {% endfor %}
+      </section>
+    {% endif %}
+
+  </div>
+</main>
+{% endblock %}
+
+{% block dialogs %}
+{% if workspace_mode == 'staff' %}
+  <!-- Add Product Modal -->
+  <div id="add-product-modal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-dark-charcoal/40 p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="add-prod-title" class="w-full max-w-md bg-light-surface border border-light-outline rounded-lg p-6 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h2 id="add-prod-title" class="font-headline text-title-lg text-light-on-surface">Add Product</h2>
+        <button type="button" onclick="document.getElementById('add-product-modal').hidden=true" class="text-light-text-secondary hover:text-light-on-surface" aria-label="Close"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <form method="post" action="{% url 'orders:product_create' %}" class="flex flex-col gap-4">
+        {% csrf_token %}
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1.5">
+            <label for="add-name" class="font-label text-label-sm text-light-text-secondary">Product Name</label>
+            <input id="add-name" name="name" type="text" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="add-sku" class="font-label text-label-sm text-light-text-secondary">SKU</label>
+            <input id="add-sku" name="sku" type="text" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1.5">
+            <label for="add-price" class="font-label text-label-sm text-light-text-secondary">Price</label>
+            <input id="add-price" name="price" type="number" step="0.01" min="0" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="add-stock" class="font-label text-label-sm text-light-text-secondary">Stock Quantity</label>
+            <input id="add-stock" name="stock_quantity" type="number" min="0" value="0" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+          </div>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="add-desc" class="font-label text-label-sm text-light-text-secondary">Description</label>
+          <textarea id="add-desc" name="description" rows="2" class="rounded bg-light-surface border border-light-outline-strong text-body-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="document.getElementById('add-product-modal').hidden=true" class="px-4 py-2 rounded border border-light-outline-strong font-label text-label-md">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Product Modal -->
+  <div id="edit-product-modal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-dark-charcoal/40 p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="edit-prod-title" class="w-full max-w-md bg-light-surface border border-light-outline rounded-lg p-6 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h2 id="edit-prod-title" class="font-headline text-title-lg text-light-on-surface">Edit Product</h2>
+        <button type="button" onclick="document.getElementById('edit-product-modal').hidden=true" class="text-light-text-secondary hover:text-light-on-surface" aria-label="Close"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <form id="edit-product-form" method="post" action="" class="flex flex-col gap-4">
+        {% csrf_token %}
+        <div class="flex flex-col gap-1.5">
+          <label for="edit-name" class="font-label text-label-sm text-light-text-secondary">Product Name</label>
+          <input id="edit-name" name="name" type="text" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1.5">
+            <label for="edit-price" class="font-label text-label-sm text-light-text-secondary">Price</label>
+            <input id="edit-price" name="price" type="number" step="0.01" min="0" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="edit-stock" class="font-label text-label-sm text-light-text-secondary">Stock Quantity</label>
+            <input id="edit-stock" name="stock_quantity" type="number" min="0" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+          </div>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="edit-desc" class="font-label text-label-sm text-light-text-secondary">Description</label>
+          <textarea id="edit-desc" name="description" rows="2" class="rounded bg-light-surface border border-light-outline-strong text-body-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="document.getElementById('edit-product-modal').hidden=true" class="px-4 py-2 rounded border border-light-outline-strong font-label text-label-md">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% else %}
+  <!-- Place Order Modal (Customer) -->
+  <div id="place-order-modal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-dark-charcoal/40 p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="place-order-title" class="w-full max-w-md bg-light-surface border border-light-outline rounded-lg p-6 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h2 id="place-order-title" class="font-headline text-title-lg text-light-on-surface">Place Order</h2>
+        <button type="button" onclick="document.getElementById('place-order-modal').hidden=true" class="text-light-text-secondary hover:text-light-on-surface" aria-label="Close"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <form method="post" action="{% url 'orders:order_create' %}" class="flex flex-col gap-4">
+        {% csrf_token %}
+        <input type="hidden" name="product" id="order-modal-product-id" value="">
+        <input type="hidden" name="next" value="{% url 'orders:product_list' %}">
+        <div class="p-3 rounded bg-light-surface-subtle border border-light-outline flex items-center justify-between">
+          <span id="order-modal-product-name" class="font-label text-label-md text-light-on-surface"></span>
+          <span id="order-modal-product-price" class="font-label text-label-md text-light-on-surface tabular-nums"></span>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="order-modal-qty" class="font-label text-label-sm text-light-text-secondary">Quantity</label>
+          <input id="order-modal-qty" name="quantity" type="number" min="1" value="1" required class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="document.getElementById('place-order-modal').hidden=true" class="px-4 py-2 rounded border border-light-outline-strong font-label text-label-md">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md">Confirm Order</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function openPlaceOrder(id, name, price) {
+    document.getElementById('order-modal-product-id').value = id;
+    document.getElementById('order-modal-product-name').textContent = name;
+    document.getElementById('order-modal-product-price').textContent = price;
+    document.getElementById('place-order-modal').hidden = false;
+  }
+  function openEditProduct(id, name, price, stock, desc) {
+    document.getElementById('edit-product-form').action = '/products/' + id + '/update/';
+    document.getElementById('edit-name').value = name;
+    document.getElementById('edit-price').value = price;
+    document.getElementById('edit-stock').value = stock;
+    document.getElementById('edit-desc').value = desc;
+    document.getElementById('edit-product-modal').hidden = false;
+  }
+  function filterStaffStock() {
+    const val = document.getElementById('stock-filter').value;
+    document.querySelectorAll('.staff-prod-row').forEach((row) => {
+      row.hidden = val !== 'all' && row.dataset.stock !== val;
+    });
+  }
+</script>
+{% endblock %}

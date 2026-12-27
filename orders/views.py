@@ -390,7 +390,7 @@ def knowledge_doc_upload(request):
         ext = filename.rsplit(".", 1)[-1].upper() if "." in filename else "FILE"
         size_label = f"{kb / 1024:.1f} MB {ext}" if kb >= 1024 else f"{kb} KB {ext}"
     else:
-        size_label = "1.0 MB PDF"
+        size_label = "Pending file"
 
     KnowledgeDocument.objects.create(
         title=title,
@@ -418,11 +418,9 @@ def knowledge_doc_action(request, pk):
     doc = get_object_or_404(KnowledgeDocument, pk=pk)
     action = request.POST.get("action", "").strip()
     if action == "reprocess":
-        doc.status = KnowledgeDocument.Status.INDEXED
-        if doc.chunk_count == 0:
-            doc.chunk_count = 12
-        doc.save(update_fields=["status", "chunk_count", "updated_at"])
-        messages.success(request, f"Reprocessed and indexed '{doc.title}'.")
+        doc.status = KnowledgeDocument.Status.PROCESSING
+        doc.save(update_fields=["status", "updated_at"])
+        messages.info(request, f"Marked '{doc.title}' as processing. RAG indexing pipeline is not connected yet.")
     elif action == "archive":
         doc.status = KnowledgeDocument.Status.ARCHIVED
         doc.save(update_fields=["status", "updated_at"])
@@ -570,6 +568,10 @@ def order_list(request):
     if status_filter in dict(Order.Status.choices):
         orders_qs = orders_qs.filter(status=status_filter)
 
+    pending_fulfillment_count = base_qs.filter(
+        status__in=[Order.Status.PENDING, Order.Status.CONFIRMED]
+    ).count()
+
     context = {
         "nav_active": "orders",
         "orders": [_decorate_order(o) for o in orders_qs],
@@ -577,6 +579,7 @@ def order_list(request):
         "status_filter": status_filter,
         "status_choices": Order.Status.choices,
         "total_orders": base_qs.count(),
+        "pending_fulfillment_count": pending_fulfillment_count,
         "products": Product.objects.all(),
         "prefill_name": _display_name(request.user),
         "prefill_email": request.user.email,
@@ -625,11 +628,16 @@ def order_detail(request, order_number):
         )
     activity.sort(key=lambda item: item["time"], reverse=True)
 
+    timeline_stages = _build_steps(
+        ORDER_STEPS[:4], order.status, terminal_override=Order.Status.CANCELLED
+    )
+
     context = {
         "nav_active": "orders",
         "order": order,
         "refunds": refunds,
         "steps": steps,
+        "timeline_stages": timeline_stages,
         "status_explanation": _status_explanation(order),
         "is_cancelled": order.status == Order.Status.CANCELLED,
         "activity": activity,
@@ -768,8 +776,37 @@ def product_create(request):
 
 
 @login_required
+@require_POST
+def product_update(request, pk):
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, "Only staff can edit products.")
+        return redirect("orders:product_list")
+
+    product = get_object_or_404(Product, pk=pk)
+    name = request.POST.get("name", product.name).strip()
+    price_raw = request.POST.get("price", str(product.price)).strip()
+    stock_raw = request.POST.get("stock_quantity", str(product.stock_quantity)).strip()
+    description = request.POST.get("description", product.description).strip()
+
+    try:
+        price = Decimal(price_raw)
+        stock_quantity = int(stock_raw)
+        if price < 0 or stock_quantity < 0:
+            raise ValueError("Price and stock cannot be negative.")
+        product.name = name or product.name
+        product.price = price
+        product.stock_quantity = stock_quantity
+        product.description = description
+        product.full_clean()
+        product.save()
+        messages.success(request, f"Updated {product.name} ({product.sku}).")
+    except (InvalidOperation, ValueError, ValidationError) as exc:
+        messages.error(request, f"Could not update product: {exc}")
+    return redirect("orders:product_list")
+
+
+@login_required
 def refund_inbox(request):
-    request.session["workspace_mode"] = "staff" if (request.user.is_staff or request.user.is_superuser) else "customer"
     query = request.GET.get("q", "").strip()
     status_filter = request.GET.get("status", "").strip()
     ticket_param = request.GET.get("ticket", "").strip()
@@ -829,6 +866,14 @@ def refund_inbox(request):
         for key, label in RefundRequest.Status.choices
     ]
 
+    awaiting_review_count = base_qs.filter(
+        status__in=[RefundRequest.Status.PENDING, RefundRequest.Status.UNDER_REVIEW]
+    ).count()
+    processed_qs = base_qs.filter(
+        status__in=[RefundRequest.Status.APPROVED, RefundRequest.Status.PROCESSED]
+    )
+    refunded_to_date = processed_qs.aggregate(total=Sum("refund_amount"))["total"] or Decimal("0.00")
+
     context = {
         "nav_active": "refunds",
         "tickets": tickets,
@@ -841,6 +886,9 @@ def refund_inbox(request):
         "status_items": status_items,
         "reason_choices": RefundRequest.Reason.choices,
         "total_refunds": base_qs.count(),
+        "awaiting_review_count": awaiting_review_count,
+        "completed_refund_count": processed_qs.count(),
+        "refunded_to_date": refunded_to_date,
         "notifications": notifications,
         "orders": _user_orders_qs(request.user),
     }

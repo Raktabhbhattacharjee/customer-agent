@@ -19,6 +19,7 @@ urlpatterns = [
     path("orders/<str:order_number>/status/", views.order_update_status, name="order_update_status"),
     path("products/", views.product_list, name="product_list"),
     path("products/create/", views.product_create, name="product_create"),
+    path("products/<int:pk>/update/", views.product_update, name="product_update"),
     path("refunds/", views.refund_inbox, name="refund_inbox"),
     path("refunds/create/", views.refund_create, name="refund_create"),
     path("refunds/<str:request_number>/update/", views.refund_update, name="refund_update"),

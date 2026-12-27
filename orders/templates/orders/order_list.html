@@ -1,3 +1,177 @@
 {% extends "orders/base.html" %}
 {% block title %}Orders | SupportDesk{% endblock %}
-{% block content %}{% endblock %}
+
+{% block content %}
+<main class="flex-1 min-w-0 px-6 py-8 lg:px-10 lg:py-8">
+  <div class="{% if workspace_mode == 'staff' %}max-w-6xl{% else %}max-w-5xl{% endif %} mx-auto flex flex-col {% if workspace_mode == 'staff' %}gap-6{% else %}gap-8{% endif %}">
+
+    {% if workspace_mode == 'staff' %}
+      <!-- Staff Orders (from Stitch: Staff Orders) -->
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface">Orders</h1>
+          <p class="font-body text-body-md text-light-text-secondary mt-1">Monitor customer orders, update fulfillment stages, and handle cancellations.</p>
+        </div>
+        <span class="px-3 py-1.5 rounded bg-light-surface border border-light-outline font-label text-label-md text-light-on-surface tabular-nums self-start sm:self-auto">{{ pending_fulfillment_count }} pending fulfillment</span>
+      </header>
+
+      <section class="bg-light-surface border border-light-outline rounded-md overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-light-outline flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <form method="get" action="{% url 'orders:order_list' %}" class="relative flex-1 max-w-md flex items-center">
+            {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+            <span class="material-symbols-outlined text-muted-gray absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+            <input name="q" type="search" value="{{ query }}" placeholder="Search by order number or customer email..." class="w-full pl-10 pr-3 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface placeholder:text-muted-gray focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+          </form>
+          <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Staff order status filters">
+            <a href="{% url 'orders:order_list' %}{% if query %}?q={{ query }}{% endif %}" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if not status_filter %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">All</a>
+            <a href="{% url 'orders:order_list' %}?status=confirmed{% if query %}&q={{ query }}{% endif %}" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if status_filter == 'confirmed' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Confirmed</a>
+            <a href="{% url 'orders:order_list' %}?status=shipped{% if query %}&q={{ query }}{% endif %}" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if status_filter == 'shipped' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Shipped</a>
+            <a href="{% url 'orders:order_list' %}?status=delivered{% if query %}&q={{ query }}{% endif %}" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if status_filter == 'delivered' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Delivered</a>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-light-surface-subtle border-b border-light-outline">
+              <tr>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Order</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Customer</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Product</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Status</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Total</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Fulfillment Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline">
+              {% for order in orders %}
+                <tr class="hover:bg-light-surface-subtle transition-colors duration-state-change">
+                  <td class="px-5 py-4 font-label text-label-md text-light-on-surface tabular-nums">
+                    <a href="{% url 'orders:order_detail' order.order_number %}" class="hover:underline">{{ order.order_number }}</a>
+                  </td>
+                  <td class="px-5 py-4">
+                    <p class="font-label text-label-md text-light-on-surface">{{ order.customer_name }}</p>
+                    <p class="font-body text-label-sm text-light-text-secondary">{{ order.customer_email }}</p>
+                  </td>
+                  <td class="px-5 py-4 font-body text-body-md text-light-on-surface">{{ order.product.name }}</td>
+                  <td class="px-5 py-4">
+                    {% if order.status == 'confirmed' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm whitespace-nowrap">Confirmed</span>
+                    {% elif order.status == 'shipped' or order.status == 'pending' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm whitespace-nowrap">{{ order.get_status_display }}</span>
+                    {% elif order.status == 'cancelled' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-rose text-rose-ink font-label text-label-sm whitespace-nowrap">Cancelled</span>
+                    {% else %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-subtle border border-light-outline text-light-on-surface font-label text-label-sm whitespace-nowrap">{{ order.get_status_display }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="px-5 py-4 font-body text-body-md text-light-on-surface text-right tabular-nums">${{ order.total_amount }}</td>
+                  <td class="px-5 py-4 text-right">
+                    {% if order.status == 'pending' %}
+                      <form method="post" action="{% url 'orders:order_update_status' order.order_number %}" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="status" value="confirmed">
+                        <button type="submit" class="px-3 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:opacity-90 whitespace-nowrap">Confirm</button>
+                      </form>
+                    {% elif order.status == 'confirmed' %}
+                      <form method="post" action="{% url 'orders:order_update_status' order.order_number %}" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="status" value="shipped">
+                        <button type="submit" class="px-3 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:opacity-90 whitespace-nowrap">Mark Shipped</button>
+                      </form>
+                    {% elif order.status == 'shipped' %}
+                      <form method="post" action="{% url 'orders:order_update_status' order.order_number %}" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="status" value="delivered">
+                        <button type="submit" class="px-3 py-1 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-sm hover:bg-light-background whitespace-nowrap">Mark Delivered</button>
+                      </form>
+                    {% else %}
+                      <span class="font-body text-body-sm text-light-text-secondary">Completed</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="px-5 py-10 text-center font-body text-body-md text-light-text-secondary">No orders found matching your filter.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    {% else %}
+      <!-- Customer Orders (from Stitch: Customer Orders) -->
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="font-headline text-headline-lg text-light-on-surface">Orders</h1>
+          <p class="font-body text-body-md text-light-text-secondary mt-1">Track shipments, inspect order timelines, or start a new order from the catalog.</p>
+        </div>
+        <a href="{% url 'orders:product_list' %}" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change self-start sm:self-auto">
+          <span class="material-symbols-outlined" aria-hidden="true">add_shopping_cart</span>
+          <span>Place Order</span>
+        </a>
+      </header>
+
+      <section class="bg-light-surface border border-light-outline rounded-md overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-light-outline flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <form method="get" action="{% url 'orders:order_list' %}" class="relative flex-1 max-w-sm flex items-center">
+            {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+            <span class="material-symbols-outlined text-muted-gray absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+            <input name="q" type="search" value="{{ query }}" placeholder="Search by order number or product..." class="w-full pl-10 pr-3 py-2 rounded bg-light-surface border border-light-outline-strong text-body-sm text-light-on-surface placeholder:text-muted-gray focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+          </form>
+          <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Order status filters">
+            <a href="{% url 'orders:order_list' %}{% if query %}?q={{ query }}{% endif %}" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if not status_filter %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">All ({{ total_orders }})</a>
+            <a href="{% url 'orders:order_list' %}?status=confirmed{% if query %}&q={{ query }}{% endif %}" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if status_filter == 'confirmed' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Confirmed</a>
+            <a href="{% url 'orders:order_list' %}?status=delivered{% if query %}&q={{ query }}{% endif %}" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if status_filter == 'delivered' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Delivered</a>
+            <a href="{% url 'orders:order_list' %}?status=cancelled{% if query %}&q={{ query }}{% endif %}" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if status_filter == 'cancelled' %}bg-light-primary text-light-on-primary{% else %}bg-light-surface-subtle text-light-text-secondary hover:text-light-on-surface{% endif %}">Cancelled</a>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-light-surface-subtle border-b border-light-outline">
+              <tr>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Order Number</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Product</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Order Date</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Est. Delivery</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary">Status</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Total</th>
+                <th scope="col" class="px-5 py-3 font-label text-label-md text-light-text-secondary text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline">
+              {% for order in orders %}
+                <tr class="hover:bg-light-surface-subtle transition-colors duration-state-change">
+                  <td class="px-5 py-4 font-label text-label-md text-light-on-surface tabular-nums">{{ order.order_number }}</td>
+                  <td class="px-5 py-4 font-body text-body-md text-light-on-surface">{{ order.product.name }}</td>
+                  <td class="px-5 py-4 font-body text-body-sm text-light-text-secondary">{{ order.created_at|date:"M j, Y" }}</td>
+                  <td class="px-5 py-4 font-body text-body-sm text-light-on-surface">{% if order.status == 'cancelled' %}—{% else %}{{ order.eta_label }}{% endif %}</td>
+                  <td class="px-5 py-4">
+                    {% if order.status == 'confirmed' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm whitespace-nowrap">Confirmed</span>
+                    {% elif order.status == 'cancelled' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-rose text-rose-ink font-label text-label-sm whitespace-nowrap">Cancelled</span>
+                    {% elif order.status == 'pending' or order.status == 'shipped' %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm whitespace-nowrap">{{ order.get_status_display }}</span>
+                    {% else %}
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-subtle border border-light-outline text-light-on-surface font-label text-label-sm whitespace-nowrap">{{ order.get_status_display }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="px-5 py-4 font-body text-body-md text-light-on-surface text-right tabular-nums">${{ order.total_amount }}</td>
+                  <td class="px-5 py-4 text-right"><a href="{% url 'orders:order_detail' order.order_number %}" class="font-label text-label-md text-light-on-surface hover:underline whitespace-nowrap">View details</a></td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="7" class="px-5 py-10 text-center font-body text-body-md text-light-text-secondary">No orders yet. Visit <a href="{% url 'orders:product_list' %}" class="underline text-light-on-surface">Products</a> to place your first order.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% endif %}
+
+  </div>
+</main>
+{% endblock %}

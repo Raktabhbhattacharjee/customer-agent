@@ -1,225 +1,206 @@
 {% extends "orders/base.html" %}
-{% block title %}{{ order.order_number }}{% endblock %}
+{% block title %}{{ order.order_number }} | SupportDesk{% endblock %}
 
 {% block content %}
-<div class="breadcrumb">
-  <a href="{% url 'orders:order_list' %}">Orders</a>
-  <span aria-hidden="true">/</span>
-  <strong class="tabular">{{ order.order_number }}</strong>
-</div>
+<main class="flex-1 min-w-0 px-6 py-8 lg:px-10 lg:py-10">
+  <div class="max-w-5xl mx-auto flex flex-col gap-6">
 
-<div class="detail-layout">
-  <div class="detail-main">
-    <div class="record-header">
-      <div class="record-identity">
-        <span class="avatar avatar--lg avatar--{{ order.avatar_tone }}" aria-hidden="true">{{ order.customer_initials }}</span>
-        <div>
-          <div class="record-title-row">
-            <h1 id="main-content" tabindex="-1" class="record-title">{{ order.order_number }}</h1>
-            <span class="badge badge--{{ order.status }}">{{ order.get_status_display }}</span>
-          </div>
-          <p class="record-sub">{{ order.eta_label }} · <span class="tabular">{{ order.total_amount }}</span> · {{ order.quantity }} × {{ order.product.name }}</p>
+    <!-- Contextual Back Header (from Stitch: Order Details) -->
+    <div class="flex flex-col gap-4">
+      <a href="{% url 'orders:order_list' %}" class="inline-flex items-center gap-1.5 font-label text-label-md text-light-text-secondary hover:text-light-on-surface self-start">
+        <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">arrow_back</span>
+        <span>Back to Orders</span>
+      </a>
+
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="font-headline text-headline-lg text-light-on-surface tabular-nums">{{ order.order_number }}</h1>
+          {% if order.status == 'confirmed' or order.status == 'delivered' %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm">{{ order.get_status_display }}</span>
+          {% elif order.status == 'cancelled' %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-rose text-rose-ink font-label text-label-sm">Cancelled</span>
+          {% elif order.status == 'pending' or order.status == 'shipped' %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm">{{ order.get_status_display }}</span>
+          {% else %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-subtle border border-light-outline text-light-on-surface font-label text-label-sm">{{ order.get_status_display }}</span>
+          {% endif %}
         </div>
-      </div>
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-        <a href="{% url 'orders:agent_chat' %}?order={{ order.order_number }}" class="btn">Ask Agent</a>
-        {% if order.can_cancel %}
-          <form method="post" action="{% url 'orders:order_cancel' order.order_number %}">
+        <div class="flex flex-wrap items-center gap-2.5">
+          {% if workspace_mode == 'customer' %}
+            <a href="{% url 'orders:agent_chat' %}?order={{ order.order_number }}" class="px-3.5 py-2 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md hover:bg-light-surface-subtle">Ask Assistant</a>
+          {% endif %}
+          {% if order.can_cancel %}
+            <button type="button" onclick="document.getElementById('cancel-modal').hidden=false" class="px-3.5 py-2 rounded bg-soft-rose text-rose-ink font-label text-label-md hover:opacity-90">Cancel Order</button>
+          {% endif %}
+        </div>
+      </header>
+      <p class="font-body text-body-sm text-light-text-secondary">
+        Placed {{ order.created_at|date:"M j, Y" }} at {{ order.created_at|date:"g:i A" }} ·
+        <strong class="font-label text-light-on-surface">{{ order.eta_label }}</strong>
+      </p>
+    </div>
+
+    <!-- 4-Stage Fulfillment Timeline -->
+    <section class="bg-light-surface border border-light-outline rounded-md p-6 flex flex-col gap-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-headline text-title-lg text-light-on-surface">Fulfillment Timeline</h2>
+        {% if workspace_mode == 'staff' %}
+          <form method="post" action="{% url 'orders:order_update_status' order.order_number %}" class="flex items-center gap-2">
             {% csrf_token %}
-            <button type="submit" class="btn btn--danger-outline">Cancel Order</button>
+            <select name="status" aria-label="Order status" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong font-label text-label-sm text-light-on-surface">
+              {% for value, label in order_status_choices %}
+                <option value="{{ value }}" {% if order.status == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:opacity-90">Update</button>
           </form>
         {% endif %}
-        <button type="button" class="btn btn--primary" data-open-dialog="order-refund-dialog">Request Refund</button>
-      </div>
-    </div>
-
-    <ol class="stepper" aria-label="Order progress">
-      {% for step in steps %}
-        <li class="step step--{{ step.state }}">
-          <span class="step-dot" aria-hidden="true">
-            {% if step.state == "done" or step.state == "current" %}
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-            {% else %}
-              {{ forloop.counter }}
-            {% endif %}
-          </span>
-          <span class="step-label">{{ step.label }}</span>
-          <span class="step-state">
-            {% if step.state == "done" %}Completed{% elif step.state == "current" %}Current{% elif step.state == "inactive" %}—{% else %}Upcoming{% endif %}
-          </span>
-        </li>
-      {% endfor %}
-    </ol>
-
-    <div data-tabs>
-      <div role="tablist" aria-label="Order sections" class="tablist">
-        <button type="button" role="tab" id="tab-overview" aria-selected="true" class="tab-btn">Overview</button>
-        <button type="button" role="tab" id="tab-product" aria-selected="false" tabindex="-1" class="tab-btn">Product</button>
-        <button type="button" role="tab" id="tab-refunds" aria-selected="false" tabindex="-1" class="tab-btn">Refunds ({{ refunds|length }})</button>
       </div>
 
-      <div role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
-        <div class="panel-body">
-          {% if is_cancelled %}
-            <div class="callout callout--danger">
-              <div><strong>Order cancelled</strong>{{ status_explanation }}</div>
-            </div>
-          {% elif order.status == "delivered" %}
-            <div class="callout">
-              <div><strong>Delivered</strong>{{ status_explanation }}</div>
-            </div>
-          {% elif order.status == "refunded" %}
-            <div class="callout callout--info">
-              <div><strong>Order refunded</strong>{{ status_explanation }}</div>
-            </div>
-          {% else %}
-            <div class="callout callout--warning">
-              <div><strong>{{ order.eta_label }}</strong>{{ status_explanation }}</div>
-            </div>
-          {% endif %}
-
-          <div class="card">
-            <div class="card-header">
-              <h2 class="card-title">Order summary</h2>
-              {% if request.user.is_staff %}
-                <form method="post" action="{% url 'orders:order_update_status' order.order_number %}" style="display: flex; align-items: center; gap: 0.45rem;">
-                  {% csrf_token %}
-                  <label for="order-status-select" class="visually-hidden">Order status</label>
-                  <select id="order-status-select" name="status" class="select-compact">
-                    {% for value, label in order_status_choices %}
-                      <option value="{{ value }}" {% if order.status == value %}selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                  </select>
-                  <button type="submit" class="btn btn--sm">Update</button>
-                </form>
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        {% for stage in timeline_stages %}
+          <div class="flex flex-col gap-2">
+            <div class="h-1.5 rounded-full {% if stage.state == 'done' or stage.state == 'current' %}bg-light-primary{% else %}bg-light-surface-muted{% endif %}"></div>
+            <p class="font-label text-label-md {% if stage.state == 'done' or stage.state == 'current' %}text-light-on-surface{% else %}text-light-text-secondary{% endif %} flex items-center gap-1.5">
+              {% if stage.state == 'done' or stage.state == 'current' %}
+                <span class="material-symbols-outlined text-mint-ink" style="font-size: 16px;" aria-hidden="true">check_circle</span>
               {% endif %}
-            </div>
-            <div class="spec-row"><span class="spec-key">Customer</span><span class="spec-val">{{ order.customer_name }}</span></div>
-            <div class="spec-row"><span class="spec-key">Email</span><span class="spec-val">{{ order.customer_email }}</span></div>
-            <div class="spec-row"><span class="spec-key">Product</span><span class="spec-val">{{ order.product.name }} ({{ order.product.sku }})</span></div>
-            <div class="spec-row"><span class="spec-key">Arrival / ETA</span><span class="spec-val">{{ order.eta_label }}</span></div>
-            <div class="spec-row"><span class="spec-key">Placed</span><span class="spec-val">{{ order.created_at|date:"M j, Y · g:i A" }}</span></div>
-            <div class="spec-row"><span class="spec-key">Last updated</span><span class="spec-val">{{ order.updated_at|date:"M j, Y · g:i A" }}</span></div>
+              <span>{{ stage.label }}</span>
+            </p>
+            <p class="font-body text-body-sm text-light-text-secondary">
+              {% if stage.state == 'done' %}Completed{% elif stage.state == 'current' %}Current stage{% elif stage.state == 'inactive' %}Cancelled{% else %}Upcoming{% endif %}
+            </p>
           </div>
-
-          <div class="kpi-strip">
-            <div class="kpi-cell">
-              <div class="kpi-label">Order Total</div>
-              <div class="kpi-value">{{ order.total_amount }}</div>
-            </div>
-            <div class="kpi-cell">
-              <div class="kpi-label">Quantity</div>
-              <div class="kpi-value">{{ order.quantity }}</div>
-            </div>
-            <div class="kpi-cell">
-              <div class="kpi-label">Refund Requests</div>
-              <div class="kpi-value">{{ refunds|length }}</div>
-            </div>
-          </div>
-        </div>
+        {% endfor %}
       </div>
+    </section>
 
-      <div role="tabpanel" aria-labelledby="tab-product" hidden="until-found">
-        <div class="panel-body">
-          <div class="card">
-            <div class="card-header">
-              <h2 class="card-title">{{ order.product.name }}</h2>
-              <a href="{% url 'orders:product_list' %}?q={{ order.product.sku }}" class="card-link">View catalog →</a>
+    <!-- Product + Order Summary & Customer Info -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+
+      <div class="lg:col-span-2 flex flex-col gap-6">
+        <section class="bg-light-surface border border-light-outline rounded-md p-6 flex flex-col gap-4">
+          <h2 class="font-headline text-title-lg text-light-on-surface">Item in this Order</h2>
+          <div class="flex items-center justify-between gap-4 pt-1">
+            <div class="flex-1 min-w-0">
+              <h3 class="font-headline text-title-md text-light-on-surface">{{ order.product.name }}</h3>
+              <p class="font-body text-body-sm text-light-text-secondary mt-0.5">SKU: {{ order.product.sku }} · Qty {{ order.quantity }}</p>
             </div>
-            <div class="spec-row"><span class="spec-key">SKU</span><span class="spec-val tabular">{{ order.product.sku }}</span></div>
-            <div class="spec-row"><span class="spec-key">Current price</span><span class="spec-val tabular">{{ order.product.price }}</span></div>
-            <div class="spec-row"><span class="spec-key">Stock remaining</span><span class="spec-val tabular">{{ order.product.stock_quantity }} units</span></div>
-            <div class="spec-row"><span class="spec-key">Description</span><span class="spec-val">{{ order.product.description|default:"No description." }}</span></div>
+            <p class="font-label text-label-lg text-light-on-surface tabular-nums">${{ order.total_amount }}</p>
           </div>
-        </div>
-      </div>
+        </section>
 
-      <div role="tabpanel" aria-labelledby="tab-refunds" hidden="until-found">
-        <div class="panel-body">
+        <section class="bg-light-surface border border-light-outline rounded-md p-6 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-headline text-title-lg text-light-on-surface">Refund Requests</h2>
+            <button type="button" onclick="document.getElementById('refund-modal').hidden=false" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong font-label text-label-sm text-light-on-surface hover:bg-light-surface-subtle">Request Refund</button>
+          </div>
           {% if refunds %}
-            <div class="card">
-              <ul class="row-list">
-                {% for refund in refunds %}
-                  <li>
-                    <a href="{% url 'orders:refund_inbox' %}?ticket={{ refund.request_number }}" class="row-item">
-                      <div class="row-main">
-                        <span class="row-title">
-                          <span class="tabular">{{ refund.request_number }}</span>
-                          <span class="badge badge--neutral badge--no-dot">{{ refund.get_reason_display }}</span>
-                        </span>
-                        <span class="row-sub">{{ refund.details|default:"No details provided." }}</span>
-                      </div>
-                      <div class="row-end">
-                        <span class="badge badge--{{ refund.status }}">{{ refund.get_status_display }}</span>
-                        <span class="amount">{{ refund.refund_amount }}</span>
-                      </div>
-                    </a>
-                  </li>
-                {% endfor %}
-              </ul>
+            <div class="divide-y divide-light-outline border border-light-outline rounded-md overflow-hidden">
+              {% for r in refunds %}
+                <a href="{% url 'orders:refund_inbox' %}?ticket={{ r.request_number }}" class="flex items-center justify-between gap-4 p-4 hover:bg-light-surface-subtle transition-colors duration-state-change">
+                  <div>
+                    <p class="font-label text-label-md text-light-on-surface tabular-nums">{{ r.request_number }} · {{ r.get_reason_display }}</p>
+                    <p class="font-body text-body-sm text-light-text-secondary">{{ r.details|default:"No details provided." }}</p>
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-peach-blush text-peach-ink font-label text-label-sm">{{ r.get_status_display }}</span>
+                    <span class="font-label text-label-md text-light-on-surface tabular-nums">${{ r.refund_amount }}</span>
+                  </div>
+                </a>
+              {% endfor %}
             </div>
           {% else %}
-            <div class="card empty-state">No refund requests attached to this order.</div>
+            <p class="font-body text-body-sm text-light-text-secondary">No refund requests have been submitted for this order. Eligible items can be refunded within 30 days of delivery.</p>
           {% endif %}
-        </div>
+        </section>
       </div>
+
+      <div class="flex flex-col gap-6">
+        <section class="bg-light-surface border border-light-outline rounded-md p-6 flex flex-col gap-4">
+          <h2 class="font-headline text-title-lg text-light-on-surface">Order Summary</h2>
+          <div class="flex flex-col gap-2.5 text-body-sm">
+            <div class="flex justify-between">
+              <span class="text-light-text-secondary">Subtotal</span>
+              <span class="text-light-on-surface tabular-nums">${{ order.total_amount }}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-light-text-secondary">Shipping (Standard)</span>
+              <span class="text-mint-ink font-label">Free</span>
+            </div>
+            <div class="flex justify-between pt-2.5 border-t border-light-outline font-label text-label-lg text-light-on-surface">
+              <span>Total</span>
+              <span class="tabular-nums">${{ order.total_amount }}</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="bg-light-surface border border-light-outline rounded-md p-6 flex flex-col gap-3">
+          <h2 class="font-headline text-title-lg text-light-on-surface">Customer &amp; Details</h2>
+          <div class="flex flex-col gap-1 text-body-sm">
+            <p class="font-label text-label-md text-light-on-surface">{{ order.customer_name }}</p>
+            <p class="text-light-text-secondary">{{ order.customer_email }}</p>
+            <p class="text-light-text-secondary mt-2">Status: {{ order.get_status_display }}</p>
+            <p class="text-light-text-secondary">Updated: {{ order.updated_at|date:"M j, Y · g:i A" }}</p>
+          </div>
+        </section>
+      </div>
+
     </div>
   </div>
-
-  <aside class="activity-rail" aria-label="Order timeline activity">
-    <h2 class="rail-title">Timeline</h2>
-    <ol class="activity-list">
-      {% for item in activity %}
-        <li class="activity-item">
-          <span class="activity-icon activity-icon--{{ item.tone }}" aria-hidden="true">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-          </span>
-          <div>
-            <div class="activity-title">
-              {% if item.url %}<a href="{{ item.url }}" style="text-decoration: underline; text-decoration-color: var(--border-strong);">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}
-            </div>
-            <div class="activity-sub">{{ item.detail }} · {{ item.time|date:"M j, g:i A" }}</div>
-          </div>
-        </li>
-      {% endfor %}
-    </ol>
-  </aside>
-</div>
+</main>
 {% endblock %}
 
 {% block dialogs %}
-<dialog id="order-refund-dialog" class="modal" closedby="any" aria-labelledby="order-refund-title">
-  <div class="modal-header">
-    <h1 id="order-refund-title" class="modal-title">Request Refund</h1>
-    <form method="dialog"><button type="submit" class="btn btn--sm">Close</button></form>
+{% if order.can_cancel %}
+  <div id="cancel-modal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-dark-charcoal/40 p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="cancel-title" class="w-full max-w-md bg-light-surface border border-light-outline rounded-lg p-6 flex flex-col gap-4">
+      <h2 id="cancel-title" class="font-headline text-title-lg text-light-on-surface">Cancel {{ order.order_number }}?</h2>
+      <p class="font-body text-body-md text-light-text-secondary">This will cancel your order for <strong>{{ order.product.name }}</strong> (${{ order.total_amount }}).</p>
+      <div class="flex justify-end gap-2.5 pt-2">
+        <button type="button" onclick="document.getElementById('cancel-modal').hidden=true" class="px-4 py-2 rounded border border-light-outline-strong font-label text-label-md text-light-on-surface hover:bg-light-surface-subtle">Keep Order</button>
+        <form method="post" action="{% url 'orders:order_cancel' order.order_number %}">
+          {% csrf_token %}
+          <button type="submit" class="px-4 py-2 rounded bg-soft-rose text-rose-ink font-label text-label-md hover:opacity-90">Confirm Cancel</button>
+        </form>
+      </div>
+    </div>
   </div>
-  <form method="post" action="{% url 'orders:refund_create' %}">
-    {% csrf_token %}
-    <input type="hidden" name="order" value="{{ order.pk }}">
-    <input type="hidden" name="next" value="{% url 'orders:order_detail' order.order_number %}">
-    <div class="modal-body form-grid">
-      <div class="form-row-2">
-        <div class="field">
-          <label for="refund-reason">Reason</label>
-          <select id="refund-reason" name="reason" autofocus>
-            {% for value, label in refund_reason_choices %}
-              <option value="{{ value }}">{{ label }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="field">
-          <label for="refund-amount">Refund amount (max {{ order.total_amount }})</label>
-          <input id="refund-amount" name="refund_amount" type="number" step="0.01" min="0.01" max="{{ order.total_amount }}" placeholder="{{ order.total_amount }}">
-        </div>
-      </div>
-      <div class="field">
-        <label for="refund-details">Details</label>
-        <textarea id="refund-details" name="details" placeholder="Tell us what went wrong..."></textarea>
-      </div>
+{% endif %}
+
+<div id="refund-modal" hidden class="fixed inset-0 z-50 flex items-center justify-center bg-dark-charcoal/40 p-4">
+  <div role="dialog" aria-modal="true" aria-labelledby="order-refund-title" class="w-full max-w-md bg-light-surface border border-light-outline rounded-lg p-6 flex flex-col gap-4">
+    <div class="flex items-center justify-between">
+      <h2 id="order-refund-title" class="font-headline text-title-lg text-light-on-surface">Request Refund</h2>
+      <button type="button" onclick="document.getElementById('refund-modal').hidden=true" class="text-light-text-secondary hover:text-light-on-surface" aria-label="Close">
+        <span class="material-symbols-outlined">close</span>
+      </button>
     </div>
-    <div class="modal-footer">
-      <button type="submit" class="btn btn--primary">Submit Refund Request</button>
-    </div>
-  </form>
-</dialog>
+    <form method="post" action="{% url 'orders:refund_create' %}" class="flex flex-col gap-4">
+      {% csrf_token %}
+      <input type="hidden" name="order" value="{{ order.pk }}">
+      <input type="hidden" name="next" value="{% url 'orders:order_detail' order.order_number %}">
+      <div class="flex flex-col gap-1.5">
+        <label for="refund-reason" class="font-label text-label-sm text-light-text-secondary">Reason</label>
+        <select id="refund-reason" name="reason" class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+          {% for value, label in refund_reason_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label for="refund-amount" class="font-label text-label-sm text-light-text-secondary">Refund amount (max ${{ order.total_amount }})</label>
+        <input id="refund-amount" name="refund_amount" type="number" step="0.01" min="0.01" max="{{ order.total_amount }}" placeholder="{{ order.total_amount }}" class="rounded bg-light-surface border border-light-outline-strong text-body-sm">
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label for="refund-details" class="font-label text-label-sm text-light-text-secondary">Details</label>
+        <textarea id="refund-details" name="details" rows="3" placeholder="Tell us what went wrong..." class="rounded bg-light-surface border border-light-outline-strong text-body-sm"></textarea>
+      </div>
+      <div class="flex justify-end gap-2.5 pt-2">
+        <button type="button" onclick="document.getElementById('refund-modal').hidden=true" class="px-4 py-2 rounded border border-light-outline-strong font-label text-label-md text-light-on-surface hover:bg-light-surface-subtle">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90">Submit Request</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endblock %}
