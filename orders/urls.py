@@ -26,6 +26,8 @@ urlpatterns = [
     path("knowledge-base/", views.knowledge_base_dashboard, name="knowledge_base"),
     path("knowledge-base/upload/", views.knowledge_doc_upload, name="knowledge_doc_upload"),
     path("knowledge-base/<int:pk>/action/", views.knowledge_doc_action, name="knowledge_doc_action"),
+    path("agent-logs/", views.agent_logs_dashboard, name="agent_logs"),
     path("api/search/", views.search_api, name="search_api"),
     path("api/chat/", views.chat_api, name="chat_api"),
+    path("api/chat/new/", views.new_chat_api, name="new_chat_api"),
 ]

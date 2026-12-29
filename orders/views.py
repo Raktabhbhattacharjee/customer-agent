@@ -14,7 +14,10 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .models import KnowledgeDocument, Order, Product, RefundRequest
+from .agent import get_agent_log_store, run_agent
+from .agent.logger import redact_value
+from .agent.types import AgentContext
+from .models import Conversation, KnowledgeDocument, Order, Product, RefundRequest
 
 User = get_user_model()
 
@@ -338,6 +341,189 @@ def switch_workspace(request, mode):
     return redirect("orders:dashboard")
 
 
+def _sanitize_log_detail(value):
+    """Strip `agent_notes` and redact secrets before rendering trace data."""
+    redacted = redact_value(value)
+    if isinstance(redacted, dict):
+        return {
+            k: _sanitize_log_detail(v)
+            for k, v in redacted.items()
+            if str(k).lower() != "agent_notes"
+        }
+    if isinstance(redacted, list):
+        return [_sanitize_log_detail(item) for item in redacted]
+    return redacted
+
+
+def _format_timeline_entry(step) -> str:
+    """Format an execution step into a safe, concise timeline string."""
+    if not isinstance(step, dict):
+        return str(_sanitize_log_detail(step))
+    event_name = str(step.get("event") or "event")
+    data = _sanitize_log_detail(step.get("data") or {})
+    if event_name == "routed_to":
+        agents = ", ".join(data.get("agents") or []) or "none"
+        return f"routed_to: intent={data.get('intent', '')}, agents={agents}"
+    if event_name == "tool_call":
+        return f"tool_call: {data.get('tool', '')}"
+    if event_name == "tool_result":
+        outcome = "ok" if data.get("ok") else f"error ({data.get('error_code') or 'failed'})"
+        return f"tool_result: {data.get('tool', '')} -> {outcome} ({data.get('duration_ms', 0)} ms)"
+    if event_name == "guardrail_flags":
+        flags = ", ".join(data.get("flags") or []) or "none"
+        return f"guardrail_flags: {flags}"
+    if event_name == "citation":
+        return f"citation: {data.get('citation', '')}"
+    if event_name == "reply_preview":
+        return f"reply_preview: {data.get('preview', '')}"
+    if event_name == "context_loaded":
+        return (
+            f"context_loaded: conversation={data.get('conversation_id')}, "
+            f"history={data.get('history_count', 0)}, role={data.get('role', '')}"
+        )
+    return f"{event_name}: {data}"
+
+
+@login_required
+def agent_logs_dashboard(request):
+    """Staff-only Agent Logs dashboard backed by the in-memory log store."""
+    if not (request.user.is_staff or request.user.is_superuser):
+        messages.error(request, "Agent Logs are restricted to support staff.")
+        return redirect("orders:dashboard")
+
+    request.session["workspace_mode"] = "staff"
+
+    query = request.GET.get("q", "").strip()
+    status_filter = request.GET.get("status", "").strip().lower()
+    role_filter = request.GET.get("role", "").strip().lower()
+    subagent_filter = request.GET.get("subagent", "").strip().lower()
+
+    valid_statuses = ("success", "awaiting_confirmation", "denied", "error")
+    valid_roles = ("customer", "staff")
+    valid_subagents = ("order_agent", "refund_agent", "policy_agent")
+
+    if status_filter not in valid_statuses:
+        status_filter = ""
+    if role_filter not in valid_roles:
+        role_filter = ""
+    if subagent_filter not in valid_subagents:
+        subagent_filter = ""
+
+    error_message = ""
+    try:
+        store = get_agent_log_store()
+        all_records = store.list_recent()
+        filtered_records = store.list_recent(
+            search=query,
+            status=status_filter,
+            role=role_filter,
+            subagent=subagent_filter,
+        )
+    except Exception:
+        all_records = []
+        filtered_records = []
+        error_message = "Unable to load agent execution logs right now."
+
+    total_runs = len(all_records)
+    total_tool_calls = sum(
+        sum(
+            1
+            for step in rec.steps
+            if isinstance(step, dict) and step.get("event") == "tool_call"
+        )
+        for rec in all_records
+    )
+    avg_calls_per_run = (total_tool_calls / total_runs) if total_runs else 0.0
+    avg_latency_ms = (
+        round(sum(rec.total_duration_ms for rec in all_records) / total_runs)
+        if total_runs
+        else 0
+    )
+    attention_needed = sum(
+        1
+        for rec in all_records
+        if rec.status in ("awaiting_confirmation", "denied", "error") or bool(rec.guardrail_flags)
+    )
+
+    metrics = [
+        {"label": "Total Runs", "value": total_runs, "caption": "In-memory ring buffer"},
+        {
+            "label": "Tool Calls Executed",
+            "value": total_tool_calls,
+            "caption": f"{avg_calls_per_run:.1f} avg calls/run",
+        },
+        {"label": "Avg Latency (ms)", "value": avg_latency_ms, "caption": "Across recent runs"},
+        {
+            "label": "Attention Needed",
+            "value": attention_needed,
+            "caption": "Confirmations, denials, errors & flags",
+        },
+    ]
+
+    filters = [
+        {
+            "label": "Status",
+            "name": "status",
+            "selected": status_filter,
+            "options": [
+                {"value": "success", "label": "Success"},
+                {"value": "awaiting_confirmation", "label": "Awaiting confirmation"},
+                {"value": "denied", "label": "Denied"},
+                {"value": "error", "label": "Error"},
+            ],
+        },
+        {
+            "label": "Role",
+            "name": "role",
+            "selected": role_filter,
+            "options": [
+                {"value": "customer", "label": "Customer"},
+                {"value": "staff", "label": "Staff"},
+            ],
+        },
+        {
+            "label": "Subagent",
+            "name": "subagent",
+            "selected": subagent_filter,
+            "options": [
+                {"value": "order_agent", "label": "Order & Account"},
+                {"value": "refund_agent", "label": "Refund & Resolution"},
+                {"value": "policy_agent", "label": "Policy & Knowledge"},
+            ],
+        },
+    ]
+
+    runs = [
+        {
+            "run_id": rec.run_id,
+            "conversation_id": rec.conversation_id,
+            "agents_invoked": list(rec.agents_invoked),
+            "status": rec.status,
+            "created_at": rec.created_at,
+            "intent": rec.intent,
+            "total_duration_ms": rec.total_duration_ms,
+            "timeline": [_format_timeline_entry(step) for step in rec.steps],
+        }
+        for rec in filtered_records
+    ]
+
+    if error_message:
+        messages.error(request, error_message)
+
+    return render(
+        request,
+        "orders/agent_logs.html",
+        {
+            "nav_active": "agent_logs",
+            "metrics": metrics,
+            "filters": filters,
+            "query": query,
+            "runs": runs,
+            "user_display": _display_name(request.user),
+        },
+    )
+
+
 @login_required
 def knowledge_base_dashboard(request):
     if not (request.user.is_staff or request.user.is_superuser):
@@ -504,20 +690,46 @@ def agent_chat(request):
     refunds_list = [_decorate_refund(r) for r in _user_refunds_qs(request.user)[:10]]
     products_list = list(Product.objects.all()[:8])
 
+    conversation = (
+        Conversation.objects.select_related("focused_order")
+        .filter(user=request.user, status=Conversation.Status.OPEN)
+        .first()
+    )
+    if conversation is None:
+        conversation = Conversation.objects.create(
+            user=request.user,
+            status=Conversation.Status.OPEN,
+        )
+
     focus_param = request.GET.get("order", "").strip()
     focused_order = None
     if focus_param:
         found = _user_orders_qs(request.user).filter(order_number=focus_param).first()
         if found:
             focused_order = _decorate_order(found)
+            if conversation.focused_order_id != found.pk:
+                conversation.focused_order = found
+                conversation.save(update_fields=["focused_order", "updated_at"])
+    if focused_order is None and conversation.focused_order_id:
+        found = _user_orders_qs(request.user).filter(pk=conversation.focused_order_id).first()
+        if found:
+            focused_order = _decorate_order(found)
     if focused_order is None and orders_list:
         focused_order = orders_list[0]
 
+    chat_messages = list(conversation.messages.order_by("created_at", "pk"))
+    latest_citation = next(
+        (m.citation for m in reversed(chat_messages) if m.citation),
+        "",
+    )
     focused_ctx = _order_context_card(focused_order) if focused_order else None
 
     context = {
         "nav_active": "chat",
         "user_display": _display_name(request.user),
+        "active_conversation": conversation,
+        "chat_messages": chat_messages,
+        "latest_citation": latest_citation,
         "orders_list": orders_list,
         "refunds_list": refunds_list,
         "products_list": products_list,
@@ -999,286 +1211,95 @@ def search_api(request):
 
 @login_required
 @require_POST
+def new_chat_api(request):
+    """Create a fresh open Conversation for the authenticated user."""
+    conversation = Conversation.objects.create(
+        user=request.user,
+        status=Conversation.Status.OPEN,
+    )
+    return JsonResponse(
+        {
+            "conversation_id": conversation.pk,
+            "status": conversation.status,
+        }
+    )
+
+
+@login_required
+@require_POST
 def chat_api(request):
-    """Actionable support agent API scoped to the logged-in user."""
+    """Actionable support agent API delegating execution to `orders.agent.runner.run_agent`."""
     try:
         payload = json.loads(request.body.decode("utf-8"))
-        text = str(payload.get("message", "")).strip()
+        if not isinstance(payload, dict):
+            raise ValueError("Payload must be a JSON object.")
     except (ValueError, UnicodeDecodeError):
-        return JsonResponse({"reply": "Please enter a valid message.", "links": [], "actions": [], "context": None}, status=400)
+        return JsonResponse(
+            {"reply": "Please enter a valid message.", "links": [], "actions": [], "context": None},
+            status=400,
+        )
 
-    if not text:
-        return JsonResponse({"reply": "How can I help with your order today?", "links": [], "actions": [], "context": None})
+    text = str(payload.get("message", "")).strip()
+    confirm_action = payload.get("confirm_action")
+    raw_conv_id = payload.get("conversation_id")
+
+    if confirm_action is not None and not isinstance(confirm_action, dict):
+        return JsonResponse(
+            {"reply": "Invalid confirmation payload.", "links": [], "actions": [], "context": None},
+            status=400,
+        )
+
+    if not text and confirm_action is None:
+        return JsonResponse(
+            {"reply": "How can I help with your order today?", "links": [], "actions": [], "context": None}
+        )
 
     user = request.user
-    orders_qs = _user_orders_qs(user)
-    refunds_qs = _user_refunds_qs(user)
-    lower = text.lower()
-    links = []
-    actions = []
+    is_staff = bool(user.is_staff or user.is_superuser)
 
-    order_match = re.search(r"\bORD-[A-Z0-9]+\b", text.upper())
-    ref_match = re.search(r"\bREF-[A-Z0-9]+\b", text.upper())
-
-    # 1. CANCEL ORDER INTENT (real DB update!)
-    if any(word in lower for word in ("cancel", "stop order", "abort")):
-        target = None
-        if order_match:
-            code = order_match.group(0)
-            target = orders_qs.filter(order_number=code).first()
-            if not target:
-                return JsonResponse({
-                    "reply": f"I couldn't find order {code} on your account ({user.email or user.username}).",
-                    "links": [{"label": "View My Orders", "url": reverse("orders:order_list")}],
-                    "actions": [],
-                    "context": None,
-                })
-        else:
-            cancellable = list(orders_qs.filter(status__in=CANCELLABLE_STATUSES))
-            if len(cancellable) == 1:
-                target = cancellable[0]
-            elif len(cancellable) > 1:
-                actions = [
-                    {"label": f"Cancel {o.order_number}", "prompt": f"cancel {o.order_number}"}
-                    for o in cancellable[:4]
-                ]
-                return JsonResponse({
-                    "reply": f"You have {len(cancellable)} active orders that can be cancelled. Which one would you like me to cancel?",
-                    "links": [],
-                    "actions": actions,
-                    "context": None,
-                })
-            else:
-                latest = orders_qs.first()
-                if latest and latest.status == Order.Status.CANCELLED:
-                    return JsonResponse({
-                        "reply": f"Your order {latest.order_number} is already cancelled.",
-                        "links": [{"label": f"Open {latest.order_number}", "url": reverse("orders:order_detail", args=[latest.order_number])}],
-                        "actions": [],
-                        "context": _order_context_card(latest),
-                    })
-                return JsonResponse({
-                    "reply": "You don't have any active orders that can be cancelled right now. Delivered orders can request a refund instead.",
-                    "links": [{"label": "Refunds", "url": reverse("orders:refund_inbox")}],
-                    "actions": [],
-                    "context": None,
-                })
-
-        if target.status == Order.Status.CANCELLED:
-            reply = f"Order {target.order_number} is already cancelled."
-        elif target.status in CANCELLABLE_STATUSES:
-            target.status = Order.Status.CANCELLED
-            target.save(update_fields=["status", "updated_at"])
-            target = orders_qs.get(pk=target.pk)
-            reply = (
-                f"Done — I have cancelled order {target.order_number} "
-                f"({target.quantity} × {target.product.name}, {target.total_amount}). "
-                f"Your order timeline has been updated."
+    conversation_id = None
+    if raw_conv_id is not None and str(raw_conv_id).strip() != "":
+        try:
+            conversation_id = int(raw_conv_id)
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {"reply": "Invalid conversation identifier.", "links": [], "actions": [], "context": None},
+                status=400,
             )
-        else:
-            reply = (
-                f"Order {target.order_number} is already {target.get_status_display().lower()} "
-                f"and can't be cancelled. You can submit a refund request instead."
-            )
-            links.append({"label": "Request Refund", "url": reverse("orders:refund_inbox")})
+    else:
+        conv = (
+            Conversation.objects.filter(user=user, status=Conversation.Status.OPEN)
+            .first()
+        )
+        if conv is None:
+            conv = Conversation.objects.create(user=user, status=Conversation.Status.OPEN)
+        conversation_id = conv.pk
 
-        links.append({"label": f"View {target.order_number}", "url": reverse("orders:order_detail", args=[target.order_number])})
-        return JsonResponse({
-            "reply": reply,
-            "links": links,
-            "actions": [],
-            "context": _order_context_card(target),
-        })
+    ctx = AgentContext(
+        user_id=user.pk,
+        username=user.username,
+        display_name=_display_name(user),
+        email=user.email or "",
+        is_staff=is_staff,
+        conversation_id=conversation_id,
+    )
 
-    # 2. DIRECT ORDER LOOKUP
-    if order_match:
-        code = order_match.group(0)
-        order = orders_qs.filter(order_number=code).first()
-        if order:
-            reply = f"Here's the latest on {order.order_number}: {_status_explanation(order)}"
-            links.append({"label": "Open full timeline", "url": reverse("orders:order_detail", args=[order.order_number])})
-            if order.status in CANCELLABLE_STATUSES:
-                actions.append({"label": f"Cancel {order.order_number}", "prompt": f"cancel {order.order_number}"})
-            return JsonResponse({
-                "reply": reply,
-                "card": _chat_order_card(order),
-                "links": links,
-                "actions": actions,
-                "context": _order_context_card(order),
-            })
-        return JsonResponse({
-            "reply": f"I couldn't find order {code} on your account.",
-            "links": [{"label": "View Orders", "url": reverse("orders:order_list")}],
-            "actions": [],
-            "context": None,
-        })
+    response = run_agent(
+        text,
+        ctx,
+        confirm_action=confirm_action,
+    )
 
-    # 3. DIRECT REFUND LOOKUP
-    if ref_match:
-        code = ref_match.group(0)
-        refund = refunds_qs.filter(request_number=code).first()
-        if refund:
-            reply = (
-                f"{refund.request_number} on {refund.order.order_number}: "
-                f"{refund.get_reason_display()} — amount {refund.refund_amount}. "
-                f"Status: {refund.get_status_display()}."
-            )
-            if refund.agent_notes:
-                reply += f" Note: {refund.agent_notes}"
-            links.append({"label": f"Open {refund.request_number}", "url": f"{reverse('orders:refund_inbox')}?ticket={refund.request_number}"})
-            return JsonResponse({
-                "reply": reply,
-                "links": links,
-                "actions": [],
-                "context": _order_context_card(refund.order),
-            })
-        return JsonResponse({"reply": f"No refund ticket {code} found on your account.", "links": [], "actions": [], "context": None})
+    data = response.to_dict(include_trace=is_staff)
+    data["links"] = []
+    if response.focused_order_number:
+        data["links"].append(
+            {
+                "label": f"View {response.focused_order_number}",
+                "url": reverse("orders:order_detail", args=[response.focused_order_number]),
+            }
+        )
 
-    # 4. ACCOUNT / MY DATA
-    if any(k in lower for k in ("my data", "my account", "my profile", "my info", "who am i", "my email")):
-        all_orders = list(orders_qs)
-        total_spent = sum((o.total_amount for o in all_orders if o.status != Order.Status.CANCELLED), Decimal("0.00"))
-        active_cnt = sum(1 for o in all_orders if o.status in CANCELLABLE_STATUSES)
-        name = _display_name(user)
-        email = user.email or user.username
-        ref_count = refunds_qs.count()
-        reply = f"Here's a summary of your account, {name}."
-        ctx = {
-            "title": name,
-            "subtitle": email,
-            "initials": _initials(name),
-            "tone": _avatar_tone(email),
-            "order_number": None,
-            "can_cancel": False,
-            "cta_label": "Open Account",
-            "cta_url": reverse("orders:account"),
-            "rows": [
-                {"label": "Orders", "value": str(len(all_orders)), "tone": "blue"},
-                {"label": "Active", "value": str(active_cnt), "tone": "mint"},
-                {"label": "Spent", "value": str(total_spent), "tone": "amber"},
-                {"label": "Refunds", "value": str(ref_count), "tone": "rose"},
-            ],
-            "timeline": [],
-        }
-        return JsonResponse({
-            "reply": reply,
-            "card": _chat_account_card(user, all_orders, ref_count),
-            "links": [{"label": "View Account", "url": reverse("orders:account")}, {"label": "My Orders", "url": reverse("orders:order_list")}],
-            "actions": [],
-            "context": ctx,
-        })
-
-    # 5. ARRIVAL / TIMELINE / WHAT HAPPENED / WHERE IS MY ORDER
-    if any(k in lower for k in ("arrive", "arrival", "eta", "timeline", "track", "where", "happened", "status", "delivery")):
-        all_orders = list(orders_qs)
-        if not all_orders:
-            return JsonResponse({
-                "reply": "You haven't placed any orders yet. Place one from Orders and I can track it for you!",
-                "links": [{"label": "Go to Orders", "url": reverse("orders:order_list")}],
-                "actions": [],
-                "context": None,
-            })
-        # Prefer the customer's active/in-progress order for arrival & status questions
-        active_orders = [o for o in all_orders if o.status in CANCELLABLE_STATUSES]
-        focus = active_orders[0] if active_orders else all_orders[0]
-        if len(all_orders) > 1 and active_orders:
-            reply = f"Your active order is {focus.order_number}. {_status_explanation(focus)}"
-            other = [o for o in all_orders if o.pk != focus.pk][:2]
-            for o in other:
-                actions.append({"label": f"Check {o.order_number}", "prompt": f"check {o.order_number}"})
-        else:
-            reply = f"Here's the latest update on {focus.order_number}: {_status_explanation(focus)}"
-        links.append({"label": "Open full timeline", "url": reverse("orders:order_detail", args=[focus.order_number])})
-        if focus.status in CANCELLABLE_STATUSES:
-            actions.insert(0, {"label": f"Cancel {focus.order_number}", "prompt": f"cancel {focus.order_number}"})
-        return JsonResponse({
-            "reply": reply,
-            "card": _chat_order_card(focus),
-            "links": links,
-            "actions": actions,
-            "context": _order_context_card(focus),
-        })
-
-    # 5b. POLICY / KNOWLEDGE BASE QUESTIONS (Customer Visible + Indexed docs only!)
-    if any(k in lower for k in ("policy", "how long", "return", "shipping guideline", "cancellation")):
-        if "cancel" in lower:
-            cat = KnowledgeDocument.Category.CANCELLATIONS
-        elif "ship" in lower or "deliver" in lower:
-            cat = KnowledgeDocument.Category.SHIPPING
-        else:
-            cat = KnowledgeDocument.Category.REFUNDS
-        doc = KnowledgeDocument.objects.filter(
-            category=cat,
-            visibility=KnowledgeDocument.Visibility.CUSTOMER,
-            status=KnowledgeDocument.Status.INDEXED,
-        ).first()
-        if doc:
-            return JsonResponse({
-                "reply": doc.content_preview,
-                "citation": f"{doc.title} · {doc.get_category_display()} · v{doc.version}",
-                "links": [],
-                "actions": [{"label": "Track my order", "prompt": "what happened to my order"}],
-                "context": None,
-            })
-
-    # 6. REFUND SUMMARY
-    if "refund" in lower:
-        count = refunds_qs.count()
-        pending = refunds_qs.filter(status__in=[RefundRequest.Status.PENDING, RefundRequest.Status.UNDER_REVIEW]).count()
-        links.append({"label": "Open Refunds", "url": reverse("orders:refund_inbox")})
-        return JsonResponse({
-            "reply": f"You have {count} refund request(s) ({pending} pending or under review). You can create or track them in Refunds.",
-            "links": links,
-            "actions": [],
-            "context": None,
-        })
-
-    # 7. ORDER LIST SUMMARY
-    if "order" in lower:
-        all_orders = list(orders_qs[:5])
-        if not all_orders:
-            return JsonResponse({
-                "reply": "No orders found on your account yet.",
-                "links": [{"label": "Place Order", "url": reverse("orders:order_list")}],
-                "actions": [],
-                "context": None,
-            })
-        summary = "; ".join(f"{o.order_number} ({o.product.name}, {o.get_status_display()})" for o in all_orders)
-        actions = [{"label": f"Check {o.order_number}", "prompt": f"check {o.order_number}"} for o in all_orders[:2]]
-        return JsonResponse({
-            "reply": f"Found {orders_qs.count()} order(s): {summary}.",
-            "links": [{"label": "View All Orders", "url": reverse("orders:order_list")}],
-            "actions": actions,
-            "context": _order_context_card(all_orders[0]),
-        })
-
-    # 8. PRODUCT / STOCK LOOKUP
-    for product in Product.objects.all():
-        if product.sku.lower() in lower or product.name.lower() in lower:
-            return JsonResponse({
-                "reply": f"{product.name} ({product.sku}) — price {product.price}, stock: {product.stock_quantity} units.",
-                "links": [{"label": f"View {product.sku}", "url": f"{reverse('orders:product_list')}?q={product.sku}"}],
-                "actions": [],
-                "context": None,
-            })
-
-    if "stock" in lower or "product" in lower:
-        prods = list(Product.objects.all()[:5])
-        summary = ", ".join(f"{p.name} ({p.stock_quantity} left)" for p in prods) or "no products yet"
-        return JsonResponse({
-            "reply": f"Available products: {summary}.",
-            "links": [{"label": "Browse Products", "url": reverse("orders:product_list")}],
-            "actions": [],
-            "context": None,
-        })
-
-    # 9. GREETING / DEFAULT HELP
-    return JsonResponse({
-        "reply": f"Hi {_display_name(user)}! I can check what happened to your order, show your arrival timeline, display your account data, or cancel an active order for you.",
-        "links": [],
-        "actions": [
-            {"label": p["label"], "prompt": p["prompt"]}
-            for p in _quick_prompts(user)
-        ],
-        "context": None,
-    })
+    # Return 403 only when a user attempts to access another user's conversation.
+    http_status = 403 if response.intent == "denied" else 200
+    return JsonResponse(data, status=http_status)

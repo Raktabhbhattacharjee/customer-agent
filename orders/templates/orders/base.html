@@ -173,6 +173,10 @@
                 <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
                 <span>Knowledge Base</span>
               </a>
+              <a href="{% url 'orders:agent_logs' %}" class="flex items-center gap-3 px-2.5 py-2 rounded font-label text-label-lg transition-colors duration-state-change {% if nav_active == 'agent_logs' %}bg-light-surface-subtle text-light-on-surface{% else %}text-light-text-secondary hover:bg-light-surface-subtle hover:text-light-on-surface{% endif %}">
+                <span class="material-symbols-outlined" aria-hidden="true">monitoring</span>
+                <span>Agent Logs</span>
+              </a>
             </div>
 
             <div class="flex flex-col gap-1">

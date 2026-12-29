@@ -26,6 +26,9 @@
             <p class="font-body text-body-sm text-light-text-secondary">Connected to your orders, account summary, and verified store policies.</p>
           </div>
         </div>
+        <button type="button" onclick="startNewChat()" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md hover:bg-light-surface-subtle transition-colors duration-state-change shrink-0">
+          New Chat
+        </button>
       </header>
 
       <!-- Conversation Thread -->
@@ -63,6 +66,50 @@
           </div>
           <span class="font-body text-label-sm text-light-text-secondary">SupportDesk AI · Ready</span>
         </div>
+
+        <!-- Persisted Conversation History -->
+        {% for msg in chat_messages %}
+          {% if msg.role == 'user' %}
+            <div class="flex flex-col items-end gap-1">
+              <div class="bg-light-primary text-light-on-primary rounded-lg rounded-br-sm px-4 py-3 max-w-md">
+                <p class="font-body text-body-md">{{ msg.content }}</p>
+              </div>
+              <span class="font-body text-label-sm text-light-text-secondary">{{ msg.created_at|date:"M d, g:i A" }}</span>
+            </div>
+          {% else %}
+            <div class="flex flex-col items-start gap-2 max-w-2xl">
+              <div class="bg-light-surface border border-light-outline rounded-lg rounded-bl-sm p-5 flex flex-col gap-3 w-full">
+                <p class="font-body text-body-md text-light-on-surface whitespace-pre-line">{{ msg.content }}</p>
+                {% if msg.citation %}
+                  <div class="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded bg-light-surface-subtle border border-light-outline">
+                    <span class="material-symbols-outlined text-light-text-secondary" style="font-size: 16px;" aria-hidden="true">description</span>
+                    <span class="font-label text-label-sm text-light-text-secondary">{{ msg.citation }}</span>
+                  </div>
+                {% endif %}
+                {% if msg.confirmation_payload and msg.confirmation_payload.status == 'pending' %}
+                  <div class="bg-light-surface-subtle border border-light-outline rounded-md p-4 flex flex-col gap-3" data-confirm-card="{{ msg.confirmation_payload.action_id }}">
+                    <div>
+                      <p class="font-label text-label-md text-light-on-surface">{{ msg.confirmation_payload.title }}</p>
+                      <p class="font-body text-body-sm text-light-text-secondary mt-0.5">{{ msg.confirmation_payload.description }}</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      <button type="button" onclick="sendConfirmation('{{ msg.confirmation_payload.action_id|escapejs }}', 'dismiss', this)" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md">{{ msg.confirmation_payload.cancel_label|default:"Cancel" }}</button>
+                      <button type="button" onclick="sendConfirmation('{{ msg.confirmation_payload.action_id|escapejs }}', 'confirm', this)" class="px-3 py-1.5 rounded {% if msg.confirmation_payload.tone == 'danger' %}bg-soft-rose text-rose-ink{% else %}bg-light-primary text-light-on-primary{% endif %} font-label text-label-md">{{ msg.confirmation_payload.confirm_label|default:"Confirm" }}</button>
+                    </div>
+                  </div>
+                {% endif %}
+                {% if msg.actions_payload %}
+                  <div class="flex flex-wrap gap-2 pt-1">
+                    {% for act in msg.actions_payload %}
+                      <button type="button" onclick="sendPrompt('{{ act.prompt|escapejs }}')" class="px-3 py-1 rounded-full bg-light-surface-subtle border border-light-outline font-label text-label-sm text-light-on-surface hover:bg-light-background">{{ act.label }}</button>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+              <span class="font-body text-label-sm text-light-text-secondary">SupportDesk AI · {{ msg.created_at|date:"M d, g:i A" }}</span>
+            </div>
+          {% endif %}
+        {% endfor %}
 
         <!-- Typing Indicator -->
         <div id="typing-indicator" hidden class="flex items-center gap-2 px-4 py-2.5 bg-light-surface border border-light-outline rounded-lg self-start">
@@ -146,7 +193,7 @@
       <p class="font-label text-label-sm text-light-text-secondary">Referenced Policy</p>
       <div class="flex items-center gap-2 text-body-sm text-light-on-surface">
         <span class="material-symbols-outlined text-light-text-secondary" style="font-size: 16px;" aria-hidden="true">description</span>
-        <span>Refund Policy.pdf (v2.4)</span>
+        <span id="active-citation">{{ latest_citation|default:"No policy cited yet" }}</span>
       </div>
     </div>
   </aside>
@@ -178,7 +225,9 @@
 {% block extra_js %}
 <script>
   const chatApiUrl = "{% url 'orders:chat_api' %}";
+  const newChatApiUrl = "{% url 'orders:new_chat_api' %}";
   const csrfToken = document.querySelector('#chat-form [name=csrfmiddlewaretoken]').value;
+  let activeConversationId = {{ active_conversation.pk|default:"null" }};
 
   function openCancelModal() {
     const m = document.getElementById('cancel-modal');
@@ -205,6 +254,124 @@
     appendInteraction(val);
   }
 
+  async function startNewChat() {
+    const res = await fetch(newChatApiUrl, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': csrfToken },
+    });
+    if (res.ok) {
+      window.location.href = "{% url 'orders:agent_chat' %}";
+    }
+  }
+
+  async function sendConfirmation(actionId, decision, btnEl) {
+    const card = btnEl ? btnEl.closest('[data-confirm-card]') : null;
+    if (card) {
+      card.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.add('opacity-50'); });
+    }
+    const typing = document.getElementById('typing-indicator');
+    const thread = document.getElementById('chat-thread');
+    typing.hidden = false;
+    typing.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    try {
+      const res = await fetch(chatApiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': csrfToken,
+        },
+        body: JSON.stringify({
+          conversation_id: activeConversationId,
+          confirm_action: { action_id: actionId, decision: decision },
+        }),
+      });
+      const data = await res.json();
+      typing.hidden = true;
+      if (card) card.remove();
+      renderBotBubble(data);
+    } catch (err) {
+      typing.hidden = true;
+    }
+  }
+
+  function renderBotBubble(data) {
+    const thread = document.getElementById('chat-thread');
+    const typing = document.getElementById('typing-indicator');
+    let extraHtml = '';
+    if (data.card && data.card.type === 'order') {
+      const c = data.card;
+      const stepsHtml = (c.steps || []).map(s => {
+        const active = s.state === 'done' || s.state === 'current';
+        return `<div class="flex flex-col gap-1.5"><div class="h-1.5 rounded-full ${active ? 'bg-light-primary' : 'bg-light-surface-muted'}"></div><span class="font-label text-label-sm ${active ? 'text-light-on-surface' : 'text-light-text-secondary'}">${escapeHtml(s.label)}</span></div>`;
+      }).join('');
+      extraHtml += `
+        <article class="bg-light-surface-subtle border border-light-outline rounded-md p-4 flex flex-col gap-4">
+          <header class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p class="font-label text-label-md text-light-on-surface tabular-nums">${escapeHtml(c.order_number)}</p>
+              <p class="font-body text-body-sm text-light-text-secondary">${escapeHtml(c.product)} · <span class="tabular-nums font-label text-light-on-surface">$${escapeHtml(c.total)}</span></p>
+            </div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm">${escapeHtml(c.status_label)}</span>
+          </header>
+          <div class="text-body-sm text-light-text-secondary">${escapeHtml(c.eta)}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${stepsHtml}</div>
+          <footer class="flex flex-wrap items-center gap-2 pt-2 border-t border-light-outline">
+            <a href="${escapeHtml(c.url)}" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md">Open Full Timeline</a>
+          </footer>
+        </article>`;
+    } else if (data.card && data.card.type === 'account') {
+      const statsHtml = (data.card.stats || []).map(st => `
+        <div class="bg-light-surface-subtle border border-light-outline rounded p-3">
+          <p class="font-label text-label-sm text-light-text-secondary">${escapeHtml(st.label)}</p>
+          <p class="font-headline text-title-lg text-light-on-surface tabular-nums mt-1">${escapeHtml(st.value)}</p>
+        </div>`).join('');
+      extraHtml += `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${statsHtml}</div>`;
+    }
+
+    if (data.citation) {
+      const citEl = document.getElementById('active-citation');
+      if (citEl) citEl.textContent = data.citation;
+      extraHtml += `
+        <div class="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded bg-light-surface-subtle border border-light-outline">
+          <span class="material-symbols-outlined text-light-text-secondary" style="font-size: 16px;" aria-hidden="true">description</span>
+          <span class="font-label text-label-sm text-light-text-secondary">${escapeHtml(data.citation)}</span>
+        </div>`;
+    }
+
+    if (data.confirmation_required && data.confirmation_required.action_id) {
+      const cf = data.confirmation_required;
+      const btnCls = cf.tone === 'danger' ? 'bg-soft-rose text-rose-ink' : 'bg-light-primary text-light-on-primary';
+      const safeId = escapeHtml(cf.action_id).replace(/'/g, "\\'");
+      extraHtml += `
+        <div class="bg-light-surface-subtle border border-light-outline rounded-md p-4 flex flex-col gap-3" data-confirm-card="${escapeHtml(cf.action_id)}">
+          <div>
+            <p class="font-label text-label-md text-light-on-surface">${escapeHtml(cf.title)}</p>
+            <p class="font-body text-body-sm text-light-text-secondary mt-0.5">${escapeHtml(cf.description)}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="sendConfirmation('${safeId}', 'dismiss', this)" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md">${escapeHtml(cf.cancel_label || 'Cancel')}</button>
+            <button type="button" onclick="sendConfirmation('${safeId}', 'confirm', this)" class="px-3 py-1.5 rounded ${btnCls} font-label text-label-md">${escapeHtml(cf.confirm_label || 'Confirm')}</button>
+          </div>
+        </div>`;
+    }
+
+    const actionsHtml = (data.actions || []).map(a =>
+      `<button type="button" onclick="sendPrompt('${escapeHtml(a.prompt).replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-full bg-light-surface-subtle border border-light-outline font-label text-label-sm text-light-on-surface hover:bg-light-background">${escapeHtml(a.label)}</button>`
+    ).join('');
+
+    const botBubble = document.createElement('div');
+    botBubble.className = 'flex flex-col items-start gap-2 max-w-2xl';
+    botBubble.innerHTML = `
+      <div class="bg-light-surface border border-light-outline rounded-lg rounded-bl-sm p-5 flex flex-col gap-3 w-full">
+        <p class="font-body text-body-md text-light-on-surface whitespace-pre-line">${escapeHtml(data.reply)}</p>
+        ${extraHtml}
+        ${actionsHtml ? `<div class="flex flex-wrap gap-2 pt-1">${actionsHtml}</div>` : ''}
+      </div>
+      <span class="font-body text-label-sm text-light-text-secondary">SupportDesk AI · Just now</span>`;
+    thread.insertBefore(botBubble, typing);
+    botBubble.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }
+
   async function appendInteraction(text) {
     const thread = document.getElementById('chat-thread');
     const typing = document.getElementById('typing-indicator');
@@ -224,65 +391,15 @@
           'Content-Type': 'application/json',
           'X-CSRFToken': csrfToken,
         },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({
+          message: text,
+          conversation_id: activeConversationId,
+        }),
       });
       const data = await res.json();
+      if (data.conversation_id) activeConversationId = data.conversation_id;
       typing.hidden = true;
-
-      let extraHtml = '';
-      if (data.card && data.card.type === 'order') {
-        const c = data.card;
-        const stepsHtml = (c.steps || []).map(s => {
-          const active = s.state === 'done' || s.state === 'current';
-          return `<div class="flex flex-col gap-1.5"><div class="h-1.5 rounded-full ${active ? 'bg-light-primary' : 'bg-light-surface-muted'}"></div><span class="font-label text-label-sm ${active ? 'text-light-on-surface' : 'text-light-text-secondary'}">${escapeHtml(s.label)}</span></div>`;
-        }).join('');
-        extraHtml += `
-          <article class="bg-light-surface-subtle border border-light-outline rounded-md p-4 flex flex-col gap-4">
-            <header class="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p class="font-label text-label-md text-light-on-surface tabular-nums">${escapeHtml(c.order_number)}</p>
-                <p class="font-body text-body-sm text-light-text-secondary">${escapeHtml(c.product)} · <span class="tabular-nums font-label text-light-on-surface">$${escapeHtml(c.total)}</span></p>
-              </div>
-              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-soft-mint text-mint-ink font-label text-label-sm">${escapeHtml(c.status_label)}</span>
-            </header>
-            <div class="text-body-sm text-light-text-secondary">${escapeHtml(c.eta)}</div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${stepsHtml}</div>
-            <footer class="flex flex-wrap items-center gap-2 pt-2 border-t border-light-outline">
-              <a href="${escapeHtml(c.url)}" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-strong text-light-on-surface font-label text-label-md">Open Full Timeline</a>
-            </footer>
-          </article>`;
-      } else if (data.card && data.card.type === 'account') {
-        const statsHtml = (data.card.stats || []).map(st => `
-          <div class="bg-light-surface-subtle border border-light-outline rounded p-3">
-            <p class="font-label text-label-sm text-light-text-secondary">${escapeHtml(st.label)}</p>
-            <p class="font-headline text-title-lg text-light-on-surface tabular-nums mt-1">${escapeHtml(st.value)}</p>
-          </div>`).join('');
-        extraHtml += `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${statsHtml}</div>`;
-      }
-
-      if (data.citation) {
-        extraHtml += `
-          <div class="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded bg-light-surface-subtle border border-light-outline">
-            <span class="material-symbols-outlined text-light-text-secondary" style="font-size: 16px;" aria-hidden="true">description</span>
-            <span class="font-label text-label-sm text-light-text-secondary">${escapeHtml(data.citation)}</span>
-          </div>`;
-      }
-
-      const actionsHtml = (data.actions || []).map(a =>
-        `<button type="button" onclick="sendPrompt('${escapeHtml(a.prompt).replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-full bg-light-surface-subtle border border-light-outline font-label text-label-sm text-light-on-surface hover:bg-light-background">${escapeHtml(a.label)}</button>`
-      ).join('');
-
-      const botBubble = document.createElement('div');
-      botBubble.className = 'flex flex-col items-start gap-2 max-w-2xl';
-      botBubble.innerHTML = `
-        <div class="bg-light-surface border border-light-outline rounded-lg rounded-bl-sm p-5 flex flex-col gap-3 w-full">
-          <p class="font-body text-body-md text-light-on-surface">${escapeHtml(data.reply)}</p>
-          ${extraHtml}
-          ${actionsHtml ? `<div class="flex flex-wrap gap-2 pt-1">${actionsHtml}</div>` : ''}
-        </div>
-        <span class="font-body text-label-sm text-light-text-secondary">SupportDesk AI · Just now</span>`;
-      thread.insertBefore(botBubble, typing);
-      botBubble.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      renderBotBubble(data);
     } catch (err) {
       typing.hidden = true;
     }

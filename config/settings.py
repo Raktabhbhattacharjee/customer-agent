@@ -150,3 +150,30 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+
+# Logging
+# https://docs.djangoproject.com/en/6.1/topics/logging/
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "agent": {
+            "format": "[%(asctime)s] %(levelname)s %(name)s: %(message)s",
+        },
+    },
+    "handlers": {
+        "agent_console": {
+            "class": "logging.StreamHandler",
+            "formatter": "agent",
+        },
+    },
+    "loggers": {
+        "supportdesk.agent": {
+            "handlers": ["agent_console"],
+            "level": os.getenv("AGENT_LOG_LEVEL", "INFO"),
+            "propagate": False,
+        },
+    },
+}
