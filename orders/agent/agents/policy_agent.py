@@ -49,7 +49,10 @@ class PolicyKnowledgeAgent(BaseSubagent):
         params = extra or {}
 
         category = _detect_category(lower, params.get("category"))
-        hits = self.retrieve_knowledge(query=text, category=category, ctx=ctx, limit=3)
+        search_query = str(params.get("policy_query") or text).strip()
+        hits = self.retrieve_knowledge(query=search_query, category=category, ctx=ctx, limit=3)
+        if not hits and search_query != text:
+            hits = self.retrieve_knowledge(query=text, category=category, ctx=ctx, limit=3)
 
         if not hits:
             return AgentResult(

@@ -10,6 +10,7 @@ import time
 import uuid
 from typing import Any, Callable
 
+from django.conf import settings
 from django.db import DatabaseError, transaction
 
 from orders.models import Conversation, Message, Order
@@ -21,6 +22,12 @@ from .agents import (
     PolicyKnowledgeAgent,
     RefundResolutionAgent,
 )
+from .agents.order_agent import (
+    _build_account_card,
+    _build_order_card,
+    _build_order_context,
+)
+from .llm import BaseLLMProvider, get_llm_provider
 from .logger import AgentLogger, get_agent_logger
 from .retriever import BaseKnowledgeRetriever, KeywordPolicyRetriever
 from .router import AgentRouter, RouteDecision
@@ -336,6 +343,260 @@ def _handle_confirmation(
     )
 
 
+def _strip_staff_fields(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: _strip_staff_fields(v)
+            for k, v in value.items()
+            if str(k).lower() != "agent_notes"
+        }
+    if isinstance(value, list):
+        return [_strip_staff_fields(item) for item in value]
+    return value
+
+
+def _collect_sanitized_facts(
+    subagent_results: list[AgentResult],
+    *,
+    is_staff: bool,
+) -> list[dict[str, Any]]:
+    """Collect tool outputs and grounded citations safe for LLM response synthesis."""
+    facts: list[dict[str, Any]] = []
+    for res in subagent_results:
+        for tr in res.tool_results:
+            if tr.ok and tr.data is not None:
+                data = tr.data if is_staff else _strip_staff_fields(tr.data)
+                facts.append(
+                    {
+                        "source": res.agent_name,
+                        "tool": tr.name,
+                        "data": data,
+                    }
+                )
+        if res.citation:
+            facts.append(
+                {
+                    "source": res.agent_name,
+                    "citation": res.citation,
+                    "policy_excerpt": res.reply,
+                }
+            )
+    return facts
+
+
+_TOOL_TO_AGENT = {
+    "get_customer_profile": "order_agent",
+    "list_customer_orders": "order_agent",
+    "get_order_details": "order_agent",
+    "list_products": "order_agent",
+    "cancel_order": "order_agent",
+    "get_refund_history": "refund_agent",
+    "create_refund_request": "refund_agent",
+    "search_knowledge_base": "policy_agent",
+}
+
+_TOOL_TO_INTENT = {
+    "get_customer_profile": "account_summary",
+    "list_customer_orders": "track_order",
+    "get_order_details": "track_order",
+    "list_products": "product_lookup",
+    "cancel_order": "cancel_order",
+    "get_refund_history": "refund_history",
+    "create_refund_request": "request_refund",
+    "search_knowledge_base": "policy_question",
+}
+
+
+def _run_llm_agent_loop(
+    message: str,
+    ctx: AgentContext,
+    *,
+    llm_provider: BaseLLMProvider,
+    subagents: dict[str, BaseSubagent],
+    retriever: BaseKnowledgeRetriever,
+    emit_fn: Callable[[AgentEvent], None],
+    guardrail_flags: list[str],
+) -> dict[str, Any] | None:
+    """Execute a bounded multi-step tool loop with strict backend security gating."""
+    max_steps = int(getattr(settings, "AGENT_LOOP_MAX_STEPS", 5))
+    tool_schemas = [
+        {
+            "name": spec.name,
+            "description": spec.description,
+            "parameters_schema": spec.parameters_schema,
+        }
+        for spec in TOOL_REGISTRY.values()
+    ]
+
+    agents_invoked: list[str] = []
+    intents_seen: list[str] = []
+    state: dict[str, Any] = {
+        "card": None,
+        "context_data": None,
+        "citation": "",
+        "actions": [],
+        "confirmation_required": None,
+        "focused_order_number": ctx.focused_order_number,
+        "proposal_reply": "",
+        "denied": False,
+    }
+
+    def record_agent(tool_name: str) -> None:
+        agent_name = _TOOL_TO_AGENT.get(tool_name)
+        if agent_name and agent_name not in agents_invoked:
+            agents_invoked.append(agent_name)
+        intent_name = _TOOL_TO_INTENT.get(tool_name)
+        if intent_name and intent_name not in intents_seen:
+            intents_seen.append(intent_name)
+
+    def execute_fn(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        spec = TOOL_REGISTRY.get(tool_name)
+        if spec is None:
+            return {"ok": False, "error_code": "unknown_tool", "summary": f"Unknown tool '{tool_name}'."}, False
+
+        record_agent(tool_name)
+
+        # Write tools NEVER execute inside the loop; route through proposal + Confirmation Gate.
+        if spec.is_write:
+            if tool_name == "cancel_order":
+                sub = subagents.get("order_agent") or OrderAccountAgent()
+                res = sub.handle(message, ctx, intent="cancel_order", extra=args)
+            else:
+                sub = subagents.get("refund_agent") or RefundResolutionAgent()
+                res = sub.handle(message, ctx, intent="request_refund", extra=args)
+
+            for tr in res.tool_results:
+                emit_fn(AgentEvent(event="tool_call", data={"tool": tr.name, "agent": res.agent_name}, staff_only=True))
+                emit_fn(
+                    AgentEvent(
+                        event="tool_result",
+                        data={
+                            "tool": tr.name,
+                            "ok": tr.ok,
+                            "duration_ms": tr.duration_ms,
+                            "error_code": tr.error_code,
+                            "summary": tr.summary,
+                        },
+                        staff_only=True,
+                    )
+                )
+            for flag in res.guardrail_flags:
+                if flag not in guardrail_flags:
+                    guardrail_flags.append(flag)
+            if res.card is not None and state["card"] is None:
+                state["card"] = res.card
+            if res.context_data is not None and state["context_data"] is None:
+                state["context_data"] = res.context_data
+            if res.focused_order_number:
+                state["focused_order_number"] = res.focused_order_number
+            if res.actions:
+                state["actions"] = list(res.actions)
+
+            if res.confirmation_required is not None:
+                state["confirmation_required"] = res.confirmation_required
+                state["proposal_reply"] = res.reply
+                return {"ok": True, "confirmation_required": True, "summary": res.reply}, True
+
+            if "cross_account_blocked" in res.guardrail_flags:
+                state["denied"] = True
+                state["proposal_reply"] = res.reply
+                return {"ok": False, "error_code": "not_found_or_denied", "summary": res.reply}, True
+
+            return {"ok": res.ok, "summary": res.reply, "actions": res.actions}, False
+
+        # Read-only tool execution through TOOL_REGISTRY with role/ownership checks.
+        emit_fn(AgentEvent(event="tool_call", data={"tool": tool_name, "agent": _TOOL_TO_AGENT.get(tool_name, "loop")}, staff_only=True))
+        tr = execute_tool(tool_name, args, ctx, retriever=retriever)
+        emit_fn(
+            AgentEvent(
+                event="tool_result",
+                data={
+                    "tool": tr.name,
+                    "ok": tr.ok,
+                    "duration_ms": tr.duration_ms,
+                    "error_code": tr.error_code,
+                    "summary": tr.summary,
+                },
+                staff_only=True,
+            )
+        )
+
+        if isinstance(tr.data, dict):
+            for flag in tr.data.get("guardrail_flags", ()):
+                if flag not in guardrail_flags:
+                    guardrail_flags.append(flag)
+
+        if tr.ok and isinstance(tr.data, dict):
+            if tool_name == "get_order_details":
+                state["focused_order_number"] = tr.data.get("order_number") or state["focused_order_number"]
+                if state["card"] is None:
+                    state["card"] = _build_order_card(tr.data)
+                    state["context_data"] = _build_order_context(tr.data)
+            elif tool_name == "get_customer_profile" and state["card"] is None:
+                state["card"] = _build_account_card(tr.data)
+            elif tool_name == "search_knowledge_base":
+                hits = tr.data.get("hits") or []
+                if hits and not state["citation"]:
+                    state["citation"] = str(hits[0].get("citation") or "")
+            elif tool_name == "get_refund_history":
+                refunds = tr.data.get("refunds") or []
+                if refunds and not state["focused_order_number"]:
+                    state["focused_order_number"] = refunds[0].get("order_number")
+
+        safe_data = tr.data if ctx.is_staff else _strip_staff_fields(tr.data)
+        return {
+            "ok": tr.ok,
+            "summary": tr.summary,
+            "error_code": tr.error_code,
+            "data": safe_data,
+        }, False
+
+    loop_res = llm_provider.run_tool_loop(
+        message,
+        ctx,
+        tool_schemas=tool_schemas,
+        execute_fn=execute_fn,
+        max_steps=max_steps,
+    )
+    if loop_res is None:
+        return None
+
+    if "cancel_order" in intents_seen:
+        final_intent = "cancel_order"
+    elif "request_refund" in intents_seen:
+        final_intent = "request_refund"
+    elif intents_seen:
+        final_intent = intents_seen[0]
+    else:
+        final_intent = "fallback_help"
+
+    if state["confirmation_required"] is not None:
+        status = "awaiting_confirmation"
+        reply = state["proposal_reply"]
+    elif state["denied"] or "cross_account_blocked" in guardrail_flags:
+        status = "denied"
+        reply = state["proposal_reply"] or loop_res.reply or "Access denied."
+    else:
+        status = "success"
+        reply = loop_res.reply or state["proposal_reply"]
+
+    if not reply:
+        return None
+
+    return {
+        "status": status,
+        "intent": final_intent,
+        "agents_invoked": agents_invoked,
+        "reply": reply,
+        "card": state["card"],
+        "citation": state["citation"],
+        "actions": state["actions"],
+        "confirmation_required": state["confirmation_required"],
+        "context_data": state["context_data"],
+        "focused_order_number": state["focused_order_number"],
+    }
+
+
 def run_agent(
     message: str,
     ctx: AgentContext,
@@ -346,16 +607,23 @@ def run_agent(
     subagents: dict[str, BaseSubagent] | None = None,
     retriever: BaseKnowledgeRetriever | None = None,
     logger: AgentLogger | None = None,
+    llm_provider: BaseLLMProvider | None = None,
 ) -> AgentResponse:
     """Execute the 6-stage SupportDesk agent lifecycle and return an `AgentResponse`."""
     start_time = time.perf_counter()
     run_id = f"run-{uuid.uuid4().hex[:12]}"
     active_logger = logger if logger is not None else get_agent_logger()
-    active_router = router if router is not None else AgentRouter()
+    active_llm = llm_provider if llm_provider is not None else get_llm_provider()
+    active_router = (
+        router
+        if router is not None
+        else AgentRouter(llm_provider=active_llm, use_default_llm=False)
+    )
     active_subagents = subagents if subagents is not None else _default_subagents(retriever)
     trace: list[dict[str, Any]] = []
     guardrail_flags: list[str] = []
     text = (message or "").strip()
+    active_planner_name = active_router.planner_name
 
     def emit(event: AgentEvent) -> None:
         _emit(
@@ -457,7 +725,7 @@ def run_agent(
             actor_email=ctx.email or ctx.username,
             actor_name=ctx.display_name,
             actor_role="staff" if ctx.is_staff else "customer",
-            planner_name=active_router.planner_name,
+            planner_name=active_planner_name,
             conversation_id=conv_id,
             message=text if text else (f"confirm:{confirm_action.get('decision', '')}" if confirm_action else ""),
             intent=intent,
@@ -530,12 +798,60 @@ def run_agent(
         )
     )
 
+    # Stage 1b — Bounded Multi-Step Agent Loop (when LLM provider + loop enabled)
+    active_retriever = retriever if retriever is not None else KeywordPolicyRetriever()
+    if (
+        active_llm is not None
+        and confirm_action is None
+        and text
+        and router is None
+        and subagents is None
+        and getattr(settings, "AGENT_LOOP_ENABLED", True)
+    ):
+        active_planner_name = f"{active_llm.provider_name}_loop"
+        emit(
+            AgentEvent(
+                event="routed_to",
+                data={"intent": "agent_loop", "agents": [], "planner": active_planner_name},
+                staff_only=True,
+            )
+        )
+        loop_outcome = _run_llm_agent_loop(
+            text,
+            ctx,
+            llm_provider=active_llm,
+            subagents=active_subagents,
+            retriever=active_retriever,
+            emit_fn=emit,
+            guardrail_flags=guardrail_flags,
+        )
+        if loop_outcome is not None:
+            return finalize(
+                status=loop_outcome["status"],
+                intent=loop_outcome["intent"],
+                agents_invoked=loop_outcome["agents_invoked"],
+                reply=loop_outcome["reply"],
+                card=loop_outcome["card"],
+                citation=loop_outcome["citation"],
+                actions=loop_outcome["actions"],
+                confirmation_required=loop_outcome["confirmation_required"],
+                context_data=loop_outcome["context_data"],
+                focused_order_number=loop_outcome["focused_order_number"],
+                persist_conversation=conv,
+            )
+        active_planner_name = active_router.planner_name
+
     # Stage 2 — Intent Detection & Routing
     decision: RouteDecision = active_router.route(text, ctx, confirm_action=confirm_action)
+    active_planner_name = decision.planner_name
     emit(
         AgentEvent(
             event="routed_to",
-            data={"intent": decision.intent, "agents": list(decision.agents)},
+            data={
+                "intent": decision.intent,
+                "agents": list(decision.agents),
+                "planner": decision.planner_name,
+            },
             staff_only=True,
         )
     )
@@ -671,6 +987,25 @@ def run_agent(
         status = "error"
     else:
         status = "success"
+
+    if (
+        active_llm is not None
+        and status == "success"
+        and confirmation_required is None
+        and not any_error
+    ):
+        facts = _collect_sanitized_facts(subagent_results, is_staff=ctx.is_staff)
+        if facts:
+            synthesized = active_llm.synthesize_reply(
+                text,
+                ctx,
+                intent=decision.intent,
+                draft_reply=combined_reply,
+                citation=citation,
+                facts=facts,
+            )
+            if synthesized:
+                combined_reply = synthesized
 
     return finalize(
         status=status,

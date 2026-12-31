@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
@@ -53,6 +53,7 @@ class ToolSpec:
     handler: ToolHandler
     is_write: bool = False
     requires_confirmation: bool = False
+    parameters_schema: dict[str, Any] = field(default_factory=dict)
 
 
 def _elapsed_ms(start: float) -> int:
@@ -693,6 +694,15 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         handler=_tool_get_customer_profile,
         is_write=False,
         requires_confirmation=False,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "customer_email": {
+                    "type": "string",
+                    "description": "Optional customer email (staff only; customers always see their own profile).",
+                },
+            },
+        },
     ),
     "list_customer_orders": ToolSpec(
         name="list_customer_orders",
@@ -700,13 +710,41 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         handler=_tool_list_customer_orders,
         is_write=False,
         requires_confirmation=False,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "customer_email": {
+                    "type": "string",
+                    "description": "Optional customer email filter (staff only).",
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["pending", "confirmed", "shipped", "delivered", "cancelled", "refunded"],
+                    "description": "Optional order status filter.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of orders to return (1-50).",
+                },
+            },
+        },
     ),
     "get_order_details": ToolSpec(
         name="get_order_details",
-        description="Retrieve details and recent refunds for a specific order number.",
+        description="Retrieve details and recent refunds for a specific order number (e.g. ORD-ALICE001).",
         handler=_tool_get_order_details,
         is_write=False,
         requires_confirmation=False,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "order_number": {
+                    "type": "string",
+                    "description": "The order number to look up (e.g. ORD-ALICE001).",
+                },
+            },
+            "required": ["order_number"],
+        },
     ),
     "list_products": ToolSpec(
         name="list_products",
@@ -714,34 +752,116 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         handler=_tool_list_products,
         is_write=False,
         requires_confirmation=False,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Optional product name, SKU, or keyword filter.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of products to return (1-50).",
+                },
+            },
+        },
     ),
     "cancel_order": ToolSpec(
         name="cancel_order",
-        description="Cancel an eligible order. Write operation requiring explicit user confirmation.",
+        description="Propose cancelling an eligible order. Requires explicit user confirmation before execution.",
         handler=_tool_cancel_order,
         is_write=True,
         requires_confirmation=True,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "order_number": {
+                    "type": "string",
+                    "description": "The order number to cancel (e.g. ORD-ALICE002).",
+                },
+            },
+            "required": ["order_number"],
+        },
     ),
     "get_refund_history": ToolSpec(
         name="get_refund_history",
-        description="Retrieve refund history or look up a specific refund ticket.",
+        description="Retrieve refund history or look up a specific refund ticket (e.g. REF-2041).",
         handler=_tool_get_refund_history,
         is_write=False,
         requires_confirmation=False,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "request_number": {
+                    "type": "string",
+                    "description": "Specific refund ticket number (e.g. REF-2041).",
+                },
+                "order_number": {
+                    "type": "string",
+                    "description": "Optional order number to filter refund history.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of refund requests to return (1-50).",
+                },
+            },
+        },
     ),
     "create_refund_request": ToolSpec(
         name="create_refund_request",
-        description="Create a new refund request for an order. Write operation requiring explicit user confirmation.",
+        description="Propose creating a new refund request for an order. Requires explicit user confirmation before execution.",
         handler=_tool_create_refund_request,
         is_write=True,
         requires_confirmation=True,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "order_number": {
+                    "type": "string",
+                    "description": "The order number to request a refund for.",
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": ["damaged", "wrong_item", "not_as_described", "late_delivery", "changed_mind", "other"],
+                    "description": "Refund reason code.",
+                },
+                "refund_amount": {
+                    "type": "string",
+                    "description": "Optional refund amount as a decimal string (defaults to order total).",
+                },
+                "details": {
+                    "type": "string",
+                    "description": "Brief customer explanation for the refund request.",
+                },
+            },
+            "required": ["order_number", "reason"],
+        },
     ),
     "search_knowledge_base": ToolSpec(
         name="search_knowledge_base",
-        description="Search indexed knowledge documents permitted for the actor role.",
+        description="Search indexed knowledge documents (policies, shipping, cancellations, products, internal SOPs) permitted for the actor role.",
         handler=_tool_search_knowledge_base,
         is_write=False,
         requires_confirmation=False,
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Concise search keywords for the policy or knowledge question.",
+                },
+                "category": {
+                    "type": "string",
+                    "enum": ["refunds", "shipping", "cancellations", "products", "internal"],
+                    "description": "Optional document category filter.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of documents to return (1-10).",
+                },
+            },
+            "required": ["query"],
+        },
     ),
 }
 

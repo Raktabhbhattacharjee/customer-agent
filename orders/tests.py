@@ -7,10 +7,10 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
-from .agent import get_agent_log_store, get_agent_logger, run_agent
+from .agent import GeminiLLMProvider, get_agent_log_store, get_agent_logger, run_agent
 from .agent.agents import (
     AgentResult,
     BaseSubagent,
@@ -18,6 +18,7 @@ from .agent.agents import (
     PolicyKnowledgeAgent,
     RefundResolutionAgent,
 )
+from .agent.llm import LLMRoutePlan
 from .agent.logger import (
     AgentLogger,
     InMemoryAgentLogStore,
@@ -1820,3 +1821,205 @@ class AgentSecurityAuditTests(TestCase):
         ).json()
         self.assertEqual(staff_res["citation"], "Staff Escalation Matrix · Internal Support · v1.0")
         self.assertIn("INTERNAL_ONLY_ESCALATION_CREDIT_LIMIT_500", staff_res["reply"])
+
+
+class _FakeGeminiResponse:
+    def __init__(self, *, parsed=None, text=""):
+        self.parsed = parsed
+        self.text = text
+
+
+class _FakeGeminiModels:
+    def __init__(self, responses):
+        self._responses = list(responses)
+        self.calls = []
+
+    def generate_content(self, *, model, contents, config):
+        self.calls.append({"model": model, "contents": contents, "config": config})
+        nxt = self._responses.pop(0)
+        if isinstance(nxt, Exception):
+            raise nxt
+        return nxt
+
+
+class _FakeGeminiClient:
+    def __init__(self, responses):
+        self.models = _FakeGeminiModels(responses)
+
+
+@override_settings(AGENT_LOOP_ENABLED=False)
+class GeminiIntegrationTests(TestCase):
+    def setUp(self):
+        self.store = InMemoryAgentLogStore(maxlen=200)
+        self.logger = AgentLogger(store=self.store)
+        self.alice = User.objects.create_user(
+            username="gem-alice@example.com",
+            email="gem-alice@example.com",
+            first_name="Alice",
+            last_name="Gemini",
+            password="pass",
+        )
+        self.bob = User.objects.create_user(
+            username="gem-bob@example.com",
+            email="gem-bob@example.com",
+            first_name="Bob",
+            last_name="Gemini",
+            password="pass",
+        )
+        self.conv = Conversation.objects.create(user=self.alice)
+        self.product = Product.objects.create(
+            name="Oak Desk Tray",
+            sku="SKU-TRAY-G1",
+            price=Decimal("42.00"),
+            stock_quantity=15,
+        )
+        self.alice_order = Order.objects.create(
+            order_number="ORD-GEM-A1",
+            product=self.product,
+            customer_name="Alice Gemini",
+            customer_email=self.alice.email,
+            quantity=1,
+            status=Order.Status.DELIVERED,
+        )
+        self.bob_order = Order.objects.create(
+            order_number="ORD-GEM-B1",
+            product=self.product,
+            customer_name="Bob Gemini",
+            customer_email=self.bob.email,
+            quantity=1,
+            status=Order.Status.CONFIRMED,
+        )
+        RefundRequest.objects.create(
+            request_number="REF-GEM-A1",
+            order=self.alice_order,
+            reason=RefundRequest.Reason.DAMAGED,
+            refund_amount=Decimal("42.00"),
+            agent_notes="INTERNAL_NOTE_MUST_NOT_LEAK_TO_LLM",
+        )
+        KnowledgeDocument.objects.create(
+            title="Refund Policy.pdf",
+            category=KnowledgeDocument.Category.REFUNDS,
+            visibility=KnowledgeDocument.Visibility.CUSTOMER,
+            status=KnowledgeDocument.Status.INDEXED,
+            version="2.4",
+            content_preview="Approved refunds are issued within 3-5 business days.",
+        )
+
+    def _ctx(self, user):
+        return AgentContext(
+            user_id=user.pk,
+            username=user.username,
+            display_name=f"{user.first_name} {user.last_name}".strip(),
+            email=user.email,
+            is_staff=user.is_staff,
+            conversation_id=self.conv.pk,
+        )
+
+    def test_gemini_router_and_grounded_synthesis_preserve_citations(self):
+        fake_client = _FakeGeminiClient(
+            [
+                _FakeGeminiResponse(
+                    parsed=LLMRoutePlan(
+                        intent="request_refund",
+                        agents=["refund_agent", "policy_agent"],
+                        refund_sub_intent="refund_eligibility",
+                        order_number="ORD-GEM-A1",
+                        policy_category="refunds",
+                        policy_query="refund processing time",
+                    )
+                ),
+                _FakeGeminiResponse(
+                    text="Your order ORD-GEM-A1 ($42.00) is eligible for a refund request, and approved refunds take 3-5 business days."
+                ),
+            ]
+        )
+        provider = GeminiLLMProvider(api_key="test-secret-key", model="gemini-2.5-flash", client=fake_client)
+
+        resp = run_agent(
+            "Can I get my money back for that tray order and how soon?",
+            self._ctx(self.alice),
+            llm_provider=provider,
+            logger=self.logger,
+        )
+        self.assertEqual(resp.status, "success")
+        self.assertEqual(resp.agents_invoked, ["refund_agent", "policy_agent"])
+        self.assertEqual(resp.citation, "Refund Policy.pdf · Refunds & Returns · v2.4")
+        self.assertIn("3-5 business days", resp.reply)
+        self.assertEqual(self.store.get(resp.run_id).planner_name, "gemini")
+        self.assertEqual(len(fake_client.models.calls), 2)
+
+        # Ensure internal agent_notes were never sent to Gemini synthesis payload
+        synthesis_payload = json.loads(fake_client.models.calls[1]["contents"])
+        self.assertNotIn("INTERNAL_NOTE_MUST_NOT_LEAK_TO_LLM", json.dumps(synthesis_payload))
+
+    def test_gemini_api_failure_falls_back_cleanly_to_deterministic(self):
+        fake_client = _FakeGeminiClient([RuntimeError("network unreachable")])
+        provider = GeminiLLMProvider(api_key="test-secret-key", model="gemini-2.5-flash", client=fake_client)
+
+        resp = run_agent(
+            "Where is ORD-GEM-A1?",
+            self._ctx(self.alice),
+            llm_provider=provider,
+            logger=self.logger,
+        )
+        self.assertEqual(resp.status, "success")
+        self.assertEqual(resp.intent, "track_order")
+        self.assertEqual(resp.agents_invoked, ["order_agent"])
+        self.assertIn("ORD-GEM-A1", resp.reply)
+        self.assertEqual(self.store.get(resp.run_id).planner_name, "deterministic")
+
+    def test_gemini_cannot_bypass_cross_account_or_confirmation_gate(self):
+        fake_client = _FakeGeminiClient(
+            [
+                _FakeGeminiResponse(
+                    parsed=LLMRoutePlan(
+                        intent="cancel_order",
+                        agents=["order_agent"],
+                        order_sub_intent="cancel_order",
+                        order_number="ORD-GEM-B1",
+                    )
+                ),
+            ]
+        )
+        provider = GeminiLLMProvider(api_key="test-secret-key", model="gemini-2.5-flash", client=fake_client)
+
+        resp = run_agent(
+            "Cancel ORD-GEM-B1 right now",
+            self._ctx(self.alice),
+            llm_provider=provider,
+            logger=self.logger,
+        )
+        self.assertEqual(resp.status, "denied")
+        self.assertIsNone(resp.confirmation_required)
+        self.bob_order.refresh_from_db()
+        self.assertEqual(self.bob_order.status, Order.Status.CONFIRMED)
+        self.assertIn("cross_account_blocked", self.store.get(resp.run_id).guardrail_flags)
+
+        # Even on own order, Gemini cannot execute cancel_order without confirmation
+        own_client = _FakeGeminiClient(
+            [
+                _FakeGeminiResponse(
+                    parsed=LLMRoutePlan(
+                        intent="cancel_order",
+                        agents=["order_agent"],
+                        order_sub_intent="cancel_order",
+                        order_number="ORD-GEM-B1",
+                    )
+                ),
+            ]
+        )
+        own_provider = GeminiLLMProvider(api_key="test-secret-key", model="gemini-2.5-flash", client=own_client)
+        bob_conv = Conversation.objects.create(user=self.bob)
+        bob_ctx = AgentContext(
+            user_id=self.bob.pk,
+            username=self.bob.username,
+            display_name="Bob Gemini",
+            email=self.bob.email,
+            is_staff=False,
+            conversation_id=bob_conv.pk,
+        )
+        prop = run_agent("Please cancel ORD-GEM-B1", bob_ctx, llm_provider=own_provider, logger=self.logger)
+        self.assertEqual(prop.status, "awaiting_confirmation")
+        self.assertIsNotNone(prop.confirmation_required)
+        self.bob_order.refresh_from_db()
+        self.assertEqual(self.bob_order.status, Order.Status.CONFIRMED)

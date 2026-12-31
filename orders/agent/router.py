@@ -1,8 +1,8 @@
-"""Deterministic intent router and multi-subagent dispatcher.
+"""Intent router and multi-subagent dispatcher.
 
-Contains no direct database operations and no LLM/provider dependencies.
-Can later be wrapped or replaced by an LLM-backed planner implementing the
-same `route()` / `dispatch()` contract without changing subagents or tools.
+Supports optional `BaseLLMProvider` planning (e.g., `GeminiLLMProvider`) with
+automatic fallback to deterministic routing. Contains no direct database
+operations.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .agents.base import AgentResult, BaseSubagent
+from .llm import BaseLLMProvider, LLMRoutePlan, VALID_AGENTS, VALID_INTENTS, get_llm_provider
 from .types import AgentContext
 
 _ORDER_CODE_RE = re.compile(r"\bORD-[A-Z0-9-]+\b")
@@ -81,12 +82,25 @@ class RouteDecision:
     sub_intents: dict[str, str] = field(default_factory=dict)
     is_confirmation: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+    planner_name: str = "deterministic"
 
 
 class AgentRouter:
-    """Deterministic intent classifier supporting single and multi-subagent dispatch."""
+    """Intent classifier supporting optional LLM planning with deterministic fallback."""
 
-    planner_name: str = "deterministic"
+    def __init__(
+        self,
+        llm_provider: BaseLLMProvider | None = None,
+        *,
+        use_default_llm: bool = True,
+    ) -> None:
+        if llm_provider is not None:
+            self._llm: BaseLLMProvider | None = llm_provider
+        elif use_default_llm:
+            self._llm = get_llm_provider()
+        else:
+            self._llm = None
+        self.planner_name: str = self._llm.provider_name if self._llm is not None else "deterministic"
 
     def route(
         self,
@@ -101,9 +115,74 @@ class AgentRouter:
                 agents=[],
                 is_confirmation=True,
                 extra={"confirm_action": confirm_action},
+                planner_name="deterministic",
             )
 
         text = (message or "").strip()
+        if text and self._llm is not None:
+            plan = self._llm.plan_route(text, ctx)
+            if plan is not None:
+                decision = self._decision_from_llm_plan(plan)
+                if decision is not None:
+                    return decision
+
+        return self._route_deterministic(text, ctx)
+
+    def _decision_from_llm_plan(self, plan: LLMRoutePlan) -> RouteDecision | None:
+        if plan.intent not in VALID_INTENTS:
+            return None
+
+        agents: list[str] = []
+        for agent_name in plan.agents:
+            if agent_name in VALID_AGENTS and agent_name not in agents:
+                agents.append(agent_name)
+
+        if plan.intent == "fallback_help":
+            agents = []
+        elif not agents:
+            return None
+
+        sub_intents: dict[str, str] = {}
+        if "order_agent" in agents:
+            sub_intents["order_agent"] = plan.order_sub_intent or (
+                plan.intent
+                if plan.intent in ("track_order", "cancel_order", "account_summary", "product_lookup")
+                else "track_order"
+            )
+        if "refund_agent" in agents:
+            sub_intents["refund_agent"] = plan.refund_sub_intent or (
+                plan.intent
+                if plan.intent in ("refund_history", "request_refund")
+                else "refund_history"
+            )
+        if "policy_agent" in agents:
+            sub_intents["policy_agent"] = "policy_question"
+
+        extra: dict[str, Any] = {}
+        if (plan.order_number or "").strip():
+            extra["order_number"] = (plan.order_number or "").strip().upper()
+        if (plan.request_number or "").strip():
+            extra["request_number"] = (plan.request_number or "").strip().upper()
+        if (plan.product_query or "").strip():
+            extra["query"] = (plan.product_query or "").strip()
+        if (plan.refund_amount or "").strip():
+            extra["refund_amount"] = (plan.refund_amount or "").strip()
+        if (plan.refund_reason or "").strip():
+            extra["reason"] = (plan.refund_reason or "").strip()
+        if (plan.policy_category or "").strip():
+            extra["category"] = (plan.policy_category or "").strip()
+        if (plan.policy_query or "").strip():
+            extra["policy_query"] = (plan.policy_query or "").strip()
+
+        return RouteDecision(
+            intent=plan.intent,
+            agents=agents,
+            sub_intents=sub_intents,
+            extra=extra,
+            planner_name=self._llm.provider_name if self._llm is not None else "deterministic",
+        )
+
+    def _route_deterministic(self, text: str, ctx: AgentContext) -> RouteDecision:
         lower = text.lower()
         upper = text.upper()
 

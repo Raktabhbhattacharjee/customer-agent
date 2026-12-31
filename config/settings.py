@@ -177,3 +177,13 @@ LOGGING = {
         },
     },
 }
+
+
+# Agent LLM Configuration (Google Gemini via official google-genai SDK)
+# Keep GEMINI_API_KEY in environment / .env only; never log or commit secrets.
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "15000"))
+AGENT_LLM_ENABLED = os.getenv("AGENT_LLM_ENABLED", "True").lower() in ("1", "true", "yes")
+AGENT_LOOP_ENABLED = os.getenv("AGENT_LOOP_ENABLED", "True").lower() in ("1", "true", "yes")
+AGENT_LOOP_MAX_STEPS = int(os.getenv("AGENT_LOOP_MAX_STEPS", "5"))
